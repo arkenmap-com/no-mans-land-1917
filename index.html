@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>No Man's Land: 1917 — 2v2 WW1 Trench Shooter</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&family=Oswald:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Screen Vignettes (Damage, Suppression, ADS Scope Focus) -->
+    <div id="vignette-base"></div>
+    <div id="vignette-suppression"></div>
+    <div id="vignette-damage"></div>
+
+    <!-- In-Game Tactical HUD -->
+    <div id="hud" class="hidden">
+      <!-- Top Center: 2v2 Match Scoreboard -->
+      <div id="scoreboard-bar">
+        <div class="team-block allies">
+          <svg class="hud-faction-icon" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" stroke-width="13" />
+            <polygon
+              points="50,18 58.8,39.2 81.6,41 64.2,55.8 69.6,78.2 50,66.2 30.4,78.2 35.8,55.8 18.4,41 41.2,39.2"
+              fill="currentColor"
+            />
+          </svg>
+          <span class="team-label">U.S.</span>
+          <div class="squad-icons" id="allies-icons">
+            <div class="soldier-pip alive" id="pip-us-0">
+              <span class="helmet-glyph brodie" id="glyph-us-0"></span>
+              <span class="pip-tag" id="tag-us-0">YOU</span>
+            </div>
+            <div class="soldier-pip alive" id="pip-us-1">
+              <span class="helmet-glyph brodie" id="glyph-us-1"></span>
+              <span class="pip-tag" id="tag-us-1">DAVIES</span>
+            </div>
+          </div>
+          <span class="team-score" id="score-allies">0</span>
+        </div>
+
+        <div class="round-center">
+          <div class="round-title" id="round-label">ROUND 1</div>
+          <div class="round-sub">FIRST TO 3 • 2v2</div>
+        </div>
+
+        <div class="team-block central">
+          <span class="team-score" id="score-central">0</span>
+          <div class="squad-icons" id="central-icons">
+            <div class="soldier-pip alive" id="pip-de-0">
+              <span class="helmet-glyph stahlhelm" id="glyph-de-0"></span>
+              <span class="pip-tag" id="tag-de-0">WEBER</span>
+            </div>
+            <div class="soldier-pip alive" id="pip-de-1">
+              <span class="helmet-glyph pickelhaube" id="glyph-de-1"></span>
+              <span class="pip-tag" id="tag-de-1">BRANDT</span>
+            </div>
+          </div>
+          <span class="team-label">GERMAN</span>
+          <svg class="hud-faction-icon" viewBox="0 0 100 100" aria-hidden="true">
+            <path
+              fill="currentColor"
+              fill-rule="evenodd"
+              d="M22,6 H78 A16,16 0 0 1 94,22 V78 A16,16 0 0 1 78,94 H22 A16,16 0 0 1 6,78 V22 A16,16 0 0 1 22,6 Z
+                 M31,14 C39,26 42,35 42,42 C35,42 26,39 14,31 V69 C26,61 35,58 42,58 C42,65 39,74 31,86 H69 C61,74 58,65 58,58 C65,58 74,61 86,69 V31 C74,39 65,42 58,42 C58,35 61,26 69,14 Z"
+            />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Top Center: MG Defense Wave Bar (shown in MG Defense mode) -->
+      <div id="defense-bar" class="hidden">
+        <div class="def-block">
+          <span class="def-wave" id="def-wave-label">WAVE 1 / 5</span>
+          <span class="def-title" id="def-wave-title">PROBING ASSAULT</span>
+        </div>
+        <div class="def-center">
+          <div class="def-rem-num" id="def-remaining">6</div>
+          <div class="def-rem-lbl">HOSTILES LEFT</div>
+        </div>
+        <div class="def-block right">
+          <span class="def-kills" id="def-kills-label">KILLS: 0</span>
+          <span class="def-sub" id="def-side-label">HOLD THE TRENCH</span>
+        </div>
+      </div>
+
+      <!-- Top Center: Main Campaign Exploration Bar (Big Walk–inspired!) -->
+      <div id="campaign-bar" class="hidden">
+        <div class="camp-block">
+          <span class="camp-kicker">MAIN CAMPAIGN • THE QUIET SECTOR</span>
+          <span class="camp-landmark" id="camp-landmark">BASE CAMP &amp; LISTENING TRENCH</span>
+        </div>
+        <div class="camp-center">
+          <div class="camp-mines-num" id="camp-mines-num">0 / 10</div>
+          <div class="camp-mines-lbl">MINES DEFUSED</div>
+        </div>
+        <div class="camp-block right">
+          <div class="camp-trinket-row">
+            <span class="camp-chip">WATCHES <b id="camp-watches">0/4</b></span>
+            <span class="camp-chip">CIGARS <b id="camp-cigars">0/4</b></span>
+            <span class="camp-chip gold">GOLD <b id="camp-gold">0/4</b></span>
+          </div>
+          <span class="camp-sub" id="camp-value">HAUL: 0 ₣ • [J] SATCHEL</span>
+        </div>
+      </div>
+
+      <!-- Campaign 3D World-Space Proximity Speech Bubbles & Directional Voice Edge Pings -->
+      <div id="prox-bubbles"></div>
+      <div id="prox-edge-left"></div>
+      <div id="prox-edge-right"></div>
+
+      <!-- Campaign Trinket Discovery Toast -->
+      <div id="trinket-toast" class="hidden">
+        <div class="tt-cat" id="tt-cat">EURO GOLD FOUND</div>
+        <div class="tt-name" id="tt-name">French 20-Franc Gold Napoleons</div>
+        <div class="tt-note" id="tt-note">Heavy 21.6-karat rooster gold coins in a faded canvas roll.</div>
+      </div>
+
+      <!-- Campaign Spatial Proximity Chat Feed & Interactive Talk Box -->
+      <div id="prox-chat-panel" class="hidden">
+        <div class="prox-head">
+          <span class="prox-dot"></span>
+          <span class="prox-title">PROXIMITY CHAT</span>
+          <span class="prox-earshot" id="prox-earshot">2 IN EARSHOT</span>
+        </div>
+        <div id="prox-chat-list"></div>
+        <div id="prox-chat-input-wrap" class="hidden">
+          <input
+            id="prox-chat-input"
+            type="text"
+            maxlength="96"
+            autocomplete="off"
+            placeholder="Speak into the mist... (Enter to send, Esc to cancel)"
+          />
+        </div>
+        <div class="prox-keys">
+          <span><b>V</b> Hail</span>
+          <span><b>H</b> Call Over</span>
+          <span><b>T</b> Speak</span>
+          <span><b>J</b> Satchel</span>
+        </div>
+      </div>
+
+      <!-- Top Right: Kill Feed -->
+      <div id="kill-feed"></div>
+
+      <!-- Center: Crosshair, Hitmarker, Grenade Alert, Spectator Banner -->
+      <div id="crosshair">
+        <span class="ch-line ch-top"></span>
+        <span class="ch-line ch-bottom"></span>
+        <span class="ch-line ch-left"></span>
+        <span class="ch-line ch-right"></span>
+        <span class="ch-dot"></span>
+      </div>
+
+      <div id="hitmarker">
+        <span class="hm-diag d1"></span>
+        <span class="hm-diag d2"></span>
+        <span class="hm-diag d3"></span>
+        <span class="hm-diag d4"></span>
+      </div>
+      <div id="headshot-popup">HEADSHOT</div>
+
+      <div id="grenade-warning" class="hidden">▲ GRENADE IN TRENCH — PRESS [E] TO THROW OUT! ▲</div>
+      <div id="interact-prompt" class="hidden"></div>
+      <div id="spectator-banner" class="hidden">
+        FALLEN IN ACTION — WATCHING CPL. DAVIES
+      </div>
+
+      <!-- Round Start / Round End Center Banner -->
+      <div id="round-banner" class="hidden">
+        <div class="rb-kicker" id="rb-kicker">ROUND 1</div>
+        <div class="rb-title" id="rb-title">MAN THE PARAPET</div>
+        <div class="rb-sub" id="rb-sub">Eliminate both Central Powers riflemen across No Man's Land</div>
+      </div>
+
+      <!-- Bottom Center: Radio Callouts & Reload Progress -->
+      <div id="bottom-center">
+        <div id="reload-bar-wrap" class="hidden">
+          <div id="reload-label">RELOADING...</div>
+          <div id="reload-track"><div id="reload-fill"></div></div>
+        </div>
+        <div id="radio-callout"></div>
+      </div>
+
+      <!-- Bottom Left: Health, Cover Posture & Ally Status -->
+      <div id="hud-left">
+        <div class="ally-card" id="ally-card">
+          <div class="ally-dot" id="ally-dot"></div>
+          <div class="ally-info">
+            <div class="ally-name"><span id="ally-name-label">CPL. DAVIES</span> <span id="ally-hp">100%</span></div>
+            <div class="ally-state" id="ally-state">IN COVER</div>
+          </div>
+        </div>
+
+        <div class="posture-badge" id="posture-badge">TRENCH FLOOR • IN COVER</div>
+
+        <div class="health-panel">
+          <div class="health-row">
+            <span class="health-tag">HEALTH</span>
+            <span class="health-num" id="hp-value">100</span>
+          </div>
+          <div class="health-track">
+            <div class="health-fill" id="hp-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Right: Weapon, Brass Cartridges, Grenades & Controls -->
+      <div id="hud-right">
+        <div class="weapon-card">
+          <div class="weapon-name" id="weapon-name">SMLE No.1 Mk III</div>
+          <div id="heat-wrap" class="hidden">
+            <div class="heat-row">
+              <span id="heat-label">BARREL HEAT</span>
+              <span id="heat-pct">0%</span>
+            </div>
+            <div class="heat-track"><div id="heat-fill"></div></div>
+          </div>
+          <div class="ammo-row">
+            <div class="bullet-pips" id="bullet-pips"></div>
+            <div class="ammo-text">
+              <span id="ammo-mag">5</span><span class="ammo-sep">/</span
+              ><span id="ammo-res">30</span>
+            </div>
+          </div>
+          <div class="equipment-row">
+            <span class="equip-pill" id="grenade-pill">[G] MK II FRAG ×2</span>
+            <span class="equip-pill whistle-pill" id="whistle-pill">[V] OVER THE TOP</span>
+          </div>
+        </div>
+        <div class="key-hints" id="hud-key-hints">
+          <span><b>WASD</b> Move</span>
+          <span><b>Space</b> Jump / Vault</span>
+          <span><b>C / Z</b> Crouch / Prone</span>
+          <span><b>1/2/3</b> Arms &amp; Shovel</span>
+          <span><b>G</b> Grenade</span>
+          <span><b>E</b> Toss Back / Smoke</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================
+         DAY OF DEFEAT–INSPIRED START SCREEN (Diagonal Split + Tall Stencil + Emblems)
+         ================================================================= -->
+    <div id="menu-overlay" class="overlay dod-start">
+      <!-- Diagonal Khaki / Crimson Wash + Watermark Faction Emblems -->
+      <div class="dod-bg-split"></div>
+      <svg class="dod-watermark wm-allies" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" stroke-width="11" />
+        <polygon
+          points="50,17 59,39 82.5,40.8 64.6,56 70.2,78.8 50,66.4 29.8,78.8 35.4,56 17.5,40.8 41,39"
+          fill="currentColor"
+        />
+      </svg>
+      <svg class="dod-watermark wm-central" viewBox="0 0 100 100" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M27,6 C37,22 41,33 41,41 C33,41 22,37 6,27 V73 C22,63 33,59 41,59 C41,67 37,78 27,94 H73 C63,78 59,67 59,59 C67,59 78,63 94,73 V27 C78,37 67,41 59,41 C59,33 63,22 73,6 Z"
+        />
+      </svg>
+
+      <!-- Main Hero Stage -->
+      <div class="dod-stage">
+        <!-- Iconic Title Lockup: [ALLIED STAR] NO MAN'S LAND [IRON CROSS] + WIDE SUBTITLE -->
+        <div class="dod-hero">
+          <div class="dod-title-row">
+            <!-- Allied Star Roundel -->
+            <svg class="dod-emblem dod-emblem-allies" viewBox="0 0 100 100" aria-label="Allied Star Emblem">
+              <circle cx="50" cy="50" r="41" fill="none" stroke="#ffffff" stroke-width="14" />
+              <polygon
+                points="50,19 58.6,39.4 80.8,41.2 63.8,55.8 69.2,77.6 50,65.8 30.8,77.6 36.2,55.8 19.2,41.2 41.4,39.4"
+                fill="#ffffff"
+              />
+            </svg>
+
+            <h1 class="dod-wordmark" aria-label="No Man's Land">
+              <span class="wm-cap">N</span><span class="wm-body">O</span>
+              <span class="wm-gap"></span>
+              <span class="wm-cap">M</span><span class="wm-body">AN'S</span>
+              <span class="wm-gap"></span>
+              <span class="wm-cap">L</span><span class="wm-body">AND</span>
+              <span class="wm-reg">17</span>
+            </h1>
+
+            <!-- Central Powers Iron Cross Badge (white rounded shield with flared cross cutout) -->
+            <svg class="dod-emblem dod-emblem-central" viewBox="0 0 100 100" aria-label="Central Powers Iron Cross Emblem">
+              <path
+                fill="#ffffff"
+                fill-rule="evenodd"
+                d="M22,4 H78 A18,18 0 0 1 96,22 V78 A18,18 0 0 1 78,96 H22 A18,18 0 0 1 4,78 V22 A18,18 0 0 1 22,4 Z
+                   M30,11 C38.5,24.5 41.5,34 41.5,41.5 C34,41.5 24.5,38.5 11,30 V70 C24.5,61.5 34,58.5 41.5,58.5 C41.5,66 38.5,75.5 30,89 H70 C61.5,75.5 58.5,66 58.5,58.5 C66,58.5 75.5,61.5 89,70 V30 C75.5,38.5 66,41.5 58.5,41.5 C58.5,34 61.5,24.5 70,11 Z"
+              />
+            </svg>
+          </div>
+
+          <div class="dod-subtitle-row">
+            <span class="dod-source-sub">1917 &nbsp; TRENCH &nbsp; 2V2</span>
+          </div>
+        </div>
+
+        <!-- Source-Style Left Navigation + Right Optional Briefing Drawer -->
+        <div class="dod-lower">
+          <nav class="dod-nav" aria-label="Main menu">
+            <button id="btn-start" class="dod-nav-item primary-action">
+              ENTER THE TRENCH
+            </button>
+
+            <div class="dod-diff-group">
+              <span class="dod-nav-label">SCENARIO</span>
+              <div class="dod-diff-pills">
+                <button class="mode-btn camp-mode-btn" data-mode="campaign">MAIN CAMPAIGN</button>
+                <button class="mode-btn active" data-mode="duel">2v2 DUEL</button>
+                <button class="mode-btn def-mode-btn" data-mode="defense">MG WAVE DEFENSE</button>
+              </div>
+              <span class="dod-class-hint" id="menu-mode-hint"
+                >2v2 Best-of-5 trench skirmish • Rifles, SMG, Shovel &amp; Over The Top</span
+              >
+            </div>
+
+            <div class="dod-diff-group">
+              <span class="dod-nav-label">SIDE</span>
+              <div class="dod-diff-pills">
+                <button class="faction-btn active us-btn" data-faction="us">★ U.S. FORCES</button>
+                <button class="faction-btn de-btn" data-faction="german">✚ GERMAN EMPIRE</button>
+              </div>
+            </div>
+
+            <div class="dod-diff-group" id="menu-class-group">
+              <span class="dod-nav-label">CLASS</span>
+              <div class="dod-diff-pills">
+                <button class="class-btn active" data-class="rifleman">RIFLEMAN</button>
+                <button class="class-btn" data-class="assault">SMG ASSAULT</button>
+              </div>
+              <span class="dod-class-hint" id="menu-class-hint"
+                >SMLE .303 Bolt-Action • High precision &amp; one-shot headshots</span
+              >
+            </div>
+
+            <div class="dod-diff-group">
+              <span class="dod-nav-label">INTENSITY</span>
+              <div class="dod-diff-pills">
+                <button class="diff-btn" data-diff="recruit">RECRUIT</button>
+                <button class="diff-btn active" data-diff="veteran">VETERAN</button>
+                <button class="diff-btn" data-diff="hardcore">WESTERN FRONT</button>
+              </div>
+            </div>
+
+            <button id="btn-toggle-manual" class="dod-nav-item">
+              FIELD MANUAL &amp; CONTROLS
+            </button>
+            <button id="btn-toggle-options" class="dod-nav-item">
+              OPTIONS
+            </button>
+          </nav>
+
+          <!-- Translucent Side Briefing / Controls / Options Panel -->
+          <div id="dod-panel-brief" class="dod-info-panel">
+            <div class="dod-panel-head" id="dod-brief-head">SECTOR 4B • 2v2 TRENCH WARFARE</div>
+            <p class="dod-panel-copy" id="dod-brief-copy">
+              Hold your forward trench alongside <b>Cpl. Davies</b> against two entrenched German
+              marksmen across 26 meters of shell craters, barbed wire, and <b>line mines</b>. Choose
+              the pinpoint <b>Rifleman</b> or wild full-auto <b>SMG Assault</b>, shoot mines clear
+              before blowing your whistle (<b>V</b>) to send Davies <b>Over The Top</b>, dig your
+              trench bigger (<b>3</b>), or throw enemy grenades back out (<b>E</b>).
+            </p>
+          </div>
+
+          <div id="dod-panel-manual" class="dod-info-panel hidden">
+            <div class="dod-panel-head">FIELD MANUAL &amp; CONTROLS</div>
+            <div class="controls-grid dod-controls">
+              <div><b>W A S D / Space</b> Move, Vault Over Parapet &amp; Jump</div>
+              <div><b>LMB / RMB</b> Fire (hold SMG) / Dig / Sights</div>
+              <div><b>C / Z or X</b> Crouch / Go Prone in mud &amp; craters</div>
+              <div><b>1 / 2 / 3</b> Primary / Revolver / Shovel</div>
+              <div><b>G</b> Throw Frag Grenade (4.8s fuse)</div>
+              <div><b>E</b> Toss grenade out / Smoke ration (10s)</div>
+              <div><b>V</b> Whistle (Davies goes Over The Top!)</div>
+              <div><b>R / Esc</b> Reload / Switch Class &amp; Pause</div>
+            </div>
+          </div>
+
+          <div id="dod-panel-options" class="dod-info-panel hidden">
+            <div class="dod-panel-head">AUDIO &amp; AIM OPTIONS</div>
+            <div class="settings-list compact-settings">
+              <label class="setting-row">
+                <span>Mouse Sensitivity</span>
+                <input type="range" id="menu-opt-sens" min="0.5" max="2.5" step="0.1" value="1.0" />
+              </label>
+              <label class="setting-row">
+                <span>Audio Volume</span>
+                <input type="range" id="menu-opt-vol" min="0" max="1" step="0.05" value="0.72" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Campaign Field Satchel & Trinkets Journal Overlay ([J] or [Tab]) -->
+    <div id="satchel-overlay" class="overlay hidden">
+      <div class="menu-card satchel-card">
+        <div class="menu-era">THE QUIET SECTOR • FIELD JOURNAL</div>
+        <h2 class="menu-title small">SAPPER'S SATCHEL</h2>
+        <div class="satchel-summary-row">
+          <span>MINES DEFUSED: <b id="satchel-mines">0 / 10</b></span>
+          <span>TRINKETS: <b id="satchel-trinkets">0 / 12</b></span>
+          <span>EST. VALUE: <b id="satchel-value">0 ₣</b></span>
+        </div>
+        <div class="menu-divider"></div>
+        <div id="satchel-grid" class="satchel-grid"></div>
+        <div class="btn-stack" style="margin-top: 14px">
+          <button id="btn-close-satchel" class="primary-btn">RESUME WALKING [J]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="menu-card compact">
+        <div class="menu-era">WESTERN FRONT • PAUSED</div>
+        <h2 class="menu-title small">STAND TO</h2>
+        <div class="menu-divider"></div>
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <span>Class</span>
+            <div class="dod-diff-pills">
+              <button class="class-btn active" data-class="rifleman">RIFLEMAN</button>
+              <button class="class-btn" data-class="assault">SMG ASSAULT</button>
+            </div>
+          </div>
+          <label class="setting-row">
+            <span>Mouse Sensitivity</span>
+            <input type="range" id="opt-sens" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </label>
+          <label class="setting-row">
+            <span>Audio Volume</span>
+            <input type="range" id="opt-vol" min="0" max="1" step="0.05" value="0.72" />
+          </label>
+        </div>
+
+        <div class="btn-stack">
+          <button id="btn-resume" class="primary-btn">RESUME COMBAT</button>
+          <button id="btn-restart" class="secondary-btn">RESTART 2v2 MATCH</button>
+          <button id="btn-mainmenu" class="secondary-btn">RETURN TO TITLE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Match Over Overlay -->
+    <div id="end-overlay" class="overlay hidden">
+      <div class="menu-card compact">
+        <div class="menu-era" id="end-kicker">SECTOR ACTION COMPLETE</div>
+        <h2 class="menu-title small" id="end-title">ALLIED VICTORY</h2>
+        <div class="end-score" id="end-score">3 — 1</div>
+        <div class="menu-divider"></div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-val" id="stat-kills">0</div>
+            <div class="stat-lbl" id="stat-lbl-1">YOUR KILLS</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="stat-headshots">0</div>
+            <div class="stat-lbl" id="stat-lbl-2">HEADSHOTS</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="stat-acc">0%</div>
+            <div class="stat-lbl" id="stat-lbl-3">ACCURACY</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" id="stat-ally-kills">0</div>
+            <div class="stat-lbl" id="stat-ally-label">DAVIES KILLS</div>
+          </div>
+        </div>
+
+        <div class="btn-stack">
+          <button id="btn-play-again" class="primary-btn">FIGHT AGAIN</button>
+          <button id="btn-end-menu" class="secondary-btn">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
