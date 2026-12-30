@@ -48,9 +48,9 @@ export function getNoMansLandHeight(x, z) {
     y = y * (1 - f) + 0.12 * f;
   }
 
-  // Gently mound a shallow WW1 "Russian sap" mud ridge over the flat underground tunnel roof (Z = 2.2..12.6)
+  // Gently mound a shallow WW1 "Russian sap" mud ridge over BOTH flat underground tunnel roofs (|Z| = 3.15..12.65)
   // with a clean flat crest wider than the tunnel ceiling so zero dark timber/roof corners ever poke through!
-  if (z >= 2.15 && z <= 12.65) {
+  if (absZ >= TUNNEL.ROOF_END_Z - 0.2 && absZ <= 12.65) {
     const dxRidge = Math.abs(x - TUNNEL.X);
     if (dxRidge < 2.55) {
       const flatHalf = 0.96;
@@ -58,20 +58,22 @@ export function getNoMansLandHeight(x, z) {
         dxRidge <= flatHalf
           ? 1.0
           : Math.cos(((dxRidge - flatHalf) / (2.55 - flatHalf)) * Math.PI * 0.5);
-      const endFade = Math.min(1, (z - 2.15) / 0.55, (12.65 - z) / 0.5);
+      const endFade = Math.min(1, (absZ - (TUNNEL.ROOF_END_Z - 0.2)) / 0.55, (12.65 - absZ) / 0.5);
       const ridgeTarget = 0.36;
       const blend = fX * fX * Math.max(0, endFade);
       y = y * (1 - blend) + Math.max(y, ridgeTarget) * blend;
     }
   }
 
-  // Carve a genuine sunken crater rim around the Forward Sap open-sky foxhole at mid-No Man's Land (X=1.6, Z=0.8)
-  const sdx = x - TUNNEL.X;
-  const sdz = z - 0.85;
-  const sapDist = Math.hypot(sdx * 1.15, sdz * 0.9);
-  if (sapDist < 2.1) {
-    const t = sapDist / 2.1;
-    y -= 0.45 * Math.cos(t * Math.PI * 0.5);
+  // Carve genuine sunken crater rims around BOTH open-sky Forward Sap foxholes (just ~6.5 ft apart in mid-No Man's Land!)
+  for (const sapSign of [1, -1]) {
+    const sdx = x - TUNNEL.X;
+    const sdz = z - sapSign * (TUNNEL.END_Z + 0.85);
+    const sapDist = Math.hypot(sdx * 1.15, sdz * 0.9);
+    if (sapDist < 2.05) {
+      const t = sapDist / 2.05;
+      y -= 0.42 * Math.cos(t * Math.PI * 0.5);
+    }
   }
 
   return y;
@@ -109,11 +111,12 @@ export function buildWorld(scene, textures, assets = null) {
   const homeSillPacks = [];
   let defenseModeActive = false;
 
-  // Dynamic Home trench & forward sap expansion state
+  // Dynamic Home trench & dual forward sap expansion state
   const expansion = {
-    leftStage: 0,    // 0..3 (each expands minX by ~1.28m)
-    rightStage: 0,   // 0..3 (each expands maxX by ~1.28m)
-    tunnelStage: 0,  // 0..5 (flat sap reaching middle of No Man's Land at Z = 0.0!)
+    leftStage: 0,         // 0..3 (each expands minX by ~1.28m)
+    rightStage: 0,        // 0..3 (each expands maxX by ~1.28m)
+    tunnelStage: 0,       // 0..5 (Home flat sap reaching Z = +1.35)
+    enemyTunnelStage: 0,  // 0..5 (Enemy flat sap reaching Z = -1.35 — ~6.5 ft from Home sap!)
     alcoves: [
       { id: 'alcove_0', label: 'LEFT REAR FOXHOLE', xMin: -6.1, xMax: -3.5, stage: 0, maxStage: 1 },
       { id: 'alcove_1', label: 'CENTER REAR FOXHOLE', xMin: 0.3, xMax: 2.9, stage: 0, maxStage: 1 },
@@ -259,8 +262,13 @@ export function buildWorld(scene, textures, assets = null) {
     const x = posAttr.getX(i);
     const z = posAttr.getZ(i);
     let y = getNoMansLandHeight(x, z);
-    // Cleanly open the Forward Sap Foxhole pit in the middle of No Man's Land (no mud sheet blocking it!)
-    if (Math.abs(x - TUNNEL.X) < TUNNEL.HALF_W + 0.14 && z >= -0.2 && z <= 2.05) {
+    // Cleanly open BOTH Forward Sap Foxhole pits in mid-No Man's Land (just a few feet apart!)
+    const absZ = Math.abs(z);
+    if (
+      Math.abs(x - TUNNEL.X) < TUNNEL.HALF_W + 0.14 &&
+      absZ >= TUNNEL.END_Z - 0.18 &&
+      absZ <= TUNNEL.ROOF_END_Z - 0.05
+    ) {
       y = TRENCH.FLOOR_Y - 0.08;
     }
     posAttr.setY(i, y);
@@ -280,7 +288,7 @@ export function buildWorld(scene, textures, assets = null) {
     opacity: 0.85,
   });
   const puddleCoords = [
-    { x: -0.6, z: 0.4, r: 1.85, y: -0.52 },
+    { x: -1.7, z: 0.2, r: 1.55, y: -0.52 },
     { x: -5.4, z: -2.5, r: 1.5, y: -0.48 },
     { x: 4.8, z: 2.2, r: 1.6, y: -0.49 },
     { x: 7.4, z: -4.2, r: 1.25, y: -0.45 },
@@ -569,17 +577,15 @@ export function buildWorld(scene, textures, assets = null) {
       worldGroup.add(rail);
     }
 
-    // 2. Raised Firing Step along front wall (Allied side leaves a clean portal bay at X = +1.6 for the Forward Sap!)
+    // 2. Raised Firing Step along front wall (BOTH trenches leave a clean sap portal bay at X = +1.6!)
     const stepCenterZ = (frontZ + stepBackZ) / 2;
     const stepH = stepY - floorY;
     const tMinX = TUNNEL.X - TUNNEL.HALF_W;
     const tMaxX = TUNNEL.X + TUNNEL.HALF_W;
-    const stepSpans = isAllied
-      ? [
-          [-halfW, tMinX],
-          [tMaxX, halfW],
-        ]
-      : [[-halfW, halfW]];
+    const stepSpans = [
+      [-halfW, tMinX],
+      [tMaxX, halfW],
+    ];
     for (const [x0, x1] of stepSpans) {
       const w = x1 - x0;
       const cx = (x0 + x1) / 2;
@@ -595,14 +601,12 @@ export function buildWorld(scene, textures, assets = null) {
       worldGroup.add(stepLip);
     }
 
-    // 3. Front trench revetment wall (Allied side opens into the braced Forward Sap Entrance!)
+    // 3. Front trench revetment wall (BOTH trenches open into a braced Forward Sap Entrance!)
     const wallH = 1.72;
-    const wallSpans = isAllied
-      ? [
-          [-halfW - 0.2, tMinX],
-          [tMaxX, halfW + 0.2],
-        ]
-      : [[-halfW - 0.2, halfW + 0.2]];
+    const wallSpans = [
+      [-halfW - 0.2, tMinX],
+      [tMaxX, halfW + 0.2],
+    ];
     for (const [x0, x1] of wallSpans) {
       const w = x1 - x0;
       const fw = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, 0.18), corrugatedMat);
@@ -612,14 +616,14 @@ export function buildWorld(scene, textures, assets = null) {
       worldGroup.add(fw);
     }
 
-    // === HANDCRAFTED ALLIED FORWARD SAP ENTRANCE (Timber Canopy, Sandbag Roof, Hanging Lantern, Pickaxe & Steps!) ===
-    if (isAllied) {
+    // === HANDCRAFTED FORWARD SAP ENTRANCE ON BOTH TRENCHES (Timber Canopy, Sandbag Roof, Lantern & Sign!) ===
+    {
       const sapGroup = new THREE.Group();
       worldGroup.add(sapGroup);
 
       // Stepped-out heavy oak vestibule frame protruding cleanly into the firing-step bay
       for (const px of [tMinX - 0.06, tMaxX + 0.06]) {
-        for (const pz of [frontZ - 0.08, frontZ + 0.92]) {
+        for (const pz of [frontZ - side * 0.08, frontZ + side * 0.92]) {
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.88, 0.18), darkWoodMat);
           post.position.set(px, floorY + 0.94, pz);
           post.castShadow = true;
@@ -628,25 +632,25 @@ export function buildWorld(scene, textures, assets = null) {
         }
         // Angled knee-braces supporting the canopy overhead
         const brace = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.56, 0.12), darkWoodMat);
-        brace.position.set(px + (px < TUNNEL.X ? 0.18 : -0.18), floorY + 1.56, frontZ + 0.92);
+        brace.position.set(px + (px < TUNNEL.X ? 0.18 : -0.18), floorY + 1.56, frontZ + side * 0.92);
         brace.rotation.z = px < TUNNEL.X ? -0.68 : 0.68;
         sapGroup.add(brace);
 
         // Timber plank side-cheeks lining the entry bay
         const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.82, 1.05), woodMat);
-        cheek.position.set(px + (px < TUNNEL.X ? -0.04 : 0.04), floorY + 0.9, frontZ + 0.42);
+        cheek.position.set(px + (px < TUNNEL.X ? -0.04 : 0.04), floorY + 0.9, frontZ + side * 0.42);
         cheek.receiveShadow = true;
         sapGroup.add(cheek);
       }
 
       // Corrugated iron & heavy timber blast roof over the sap entrance
       const lintelFront = new THREE.Mesh(new THREE.BoxGeometry(TUNNEL.HALF_W * 2 + 0.36, 0.22, 0.24), darkWoodMat);
-      lintelFront.position.set(TUNNEL.X, floorY + 1.84, frontZ + 0.92);
+      lintelFront.position.set(TUNNEL.X, floorY + 1.84, frontZ + side * 0.92);
       lintelFront.castShadow = true;
       sapGroup.add(lintelFront);
 
       const canopyRoof = new THREE.Mesh(new THREE.BoxGeometry(TUNNEL.HALF_W * 2 + 0.34, 0.14, 1.18), darkWoodMat);
-      canopyRoof.position.set(TUNNEL.X, floorY + 1.92, frontZ + 0.42);
+      canopyRoof.position.set(TUNNEL.X, floorY + 1.92, frontZ + side * 0.42);
       canopyRoof.castShadow = true;
       canopyRoof.receiveShadow = true;
       sapGroup.add(canopyRoof);
@@ -654,7 +658,7 @@ export function buildWorld(scene, textures, assets = null) {
       // Stacked sandbags reinforcing the top of the sap canopy roof!
       for (let bx = tMinX + 0.16; bx <= tMaxX - 0.16; bx += 0.48) {
         const bag = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.72), sandbagMat);
-        bag.position.set(bx, floorY + 2.04, frontZ + 0.44);
+        bag.position.set(bx, floorY + 2.04, frontZ + side * 0.44);
         bag.rotation.y = (rand() - 0.5) * 0.15;
         bag.castShadow = true;
         bag.receiveShadow = true;
@@ -664,14 +668,14 @@ export function buildWorld(scene, textures, assets = null) {
       // Flat duckboard planks leading straight into the sap mouth (ZERO ramps!)
       for (let s = 0; s < 3; s++) {
         const slat = new THREE.Mesh(new THREE.BoxGeometry(TUNNEL.HALF_W * 2 - 0.16, 0.05, 0.28), woodMat);
-        slat.position.set(TUNNEL.X, floorY + 0.025, frontZ + 0.78 - s * 0.36);
+        slat.position.set(TUNNEL.X, floorY + 0.025, frontZ + side * (0.78 - s * 0.36));
         slat.receiveShadow = true;
         sapGroup.add(slat);
       }
 
       // Hanging brass-cage mine lantern on a short chain under the sap lintel!
       const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.22, 5), wireMat);
-      chain.position.set(tMinX + 0.26, floorY + 1.66, frontZ + 0.82);
+      chain.position.set(tMinX + 0.26, floorY + 1.66, frontZ + side * 0.82);
       sapGroup.add(chain);
 
       const cageLantern = new THREE.Mesh(
@@ -683,18 +687,18 @@ export function buildWorld(scene, textures, assets = null) {
           roughness: 0.25,
         })
       );
-      cageLantern.position.set(tMinX + 0.26, floorY + 1.48, frontZ + 0.82);
+      cageLantern.position.set(tMinX + 0.26, floorY + 1.48, frontZ + side * 0.82);
       sapGroup.add(cageLantern);
 
-      const workLight = new THREE.PointLight(0xffad52, 3.2, 9.5, 1.4);
-      workLight.position.set(tMinX + 0.28, floorY + 1.44, frontZ + 0.72);
+      const workLight = new THREE.PointLight(0xffad52, isAllied ? 3.2 : 2.2, 9.5, 1.4);
+      workLight.position.set(tMinX + 0.28, floorY + 1.44, frontZ + side * 0.72);
       worldGroup.add(workLight);
-      lanterns.push({ light: workLight, baseIntensity: 3.2, phase: 2.1 });
+      lanterns.push({ light: workLight, baseIntensity: workLight.intensity, phase: isAllied ? 2.1 : 5.4 });
 
       // Propped sapper's wooden pickaxe leaning against the right portal post!
       const pickGroup = new THREE.Group();
-      pickGroup.position.set(tMaxX - 0.08, floorY + 0.48, frontZ + 0.98);
-      pickGroup.rotation.set(-0.14, 0.25, 0.18);
+      pickGroup.position.set(tMaxX - 0.08, floorY + 0.48, frontZ + side * 0.98);
+      pickGroup.rotation.set(-side * 0.14, 0.25, 0.18);
       const pickHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.95, 7), woodMat);
       pickGroup.add(pickHandle);
       const pickHead = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.055, 0.045), steelMat);
@@ -708,7 +712,8 @@ export function buildWorld(scene, textures, assets = null) {
           new THREE.PlaneGeometry(1.32, 0.42),
           new THREE.MeshStandardMaterial({ map: textures.tunnelSign, roughness: 0.85 })
         );
-        signMesh.position.set(TUNNEL.X, floorY + 1.84, frontZ + 1.05);
+        signMesh.position.set(TUNNEL.X, floorY + 1.84, frontZ + side * 1.05);
+        if (!isAllied) signMesh.rotation.y = Math.PI;
         sapGroup.add(signMesh);
       }
     }
@@ -1091,15 +1096,15 @@ export function buildWorld(scene, textures, assets = null) {
     return block;
   }
 
-  // === BUILD THE 100% FLAT UNDERGROUND FORWARD SAP (NO WOODEN RAMPS! ZERO CLIPPING!) ===
+  // === BUILD SYMMETRIC 100% FLAT UNDERGROUND FORWARD SAPS FOR BOTH SIDES (Emerging ~6.5 ft apart!) ===
   {
     const tx = TUNNEL.X;
     const hw = TUNNEL.HALF_W;
-    const floorY = TUNNEL.FLOOR_Y; // -1.65 (exact same flat floor as the home trench!)
+    const floorY = TUNNEL.FLOOR_Y; // -1.65 (exact same flat floor as the trenches!)
     const ceilY = TUNNEL.CEILING_Y; // +0.16 (1.81m clean standing headroom!)
     const shaftH = ceilY - floorY;
-    const shaftLen = TUNNEL.START_Z - TUNNEL.END_Z; // 13.0m (from Z = +13.0 to Z = 0.0!)
-    const midZ = (TUNNEL.START_Z + TUNNEL.END_Z) / 2;
+    const shaftLen = TUNNEL.START_Z - TUNNEL.END_Z; // 11.65m per side (Z = ±13.0 -> ±1.35!)
+    const roofEndZ = TUNNEL.ROOF_END_Z; // ±3.35
 
     const tunnelEarthMat = new THREE.MeshStandardMaterial({
       map: textures.mud,
@@ -1107,113 +1112,121 @@ export function buildWorld(scene, textures, assets = null) {
       roughness: 0.96,
     });
 
-    // Continuous 100% FLAT floor straight from home trench into the mid-field sap foxhole!
-    const tFloor = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.24, 0.18, shaftLen + 1.0), mudWallMat);
-    tFloor.position.set(tx, floorY - 0.09, midZ);
-    tFloor.receiveShadow = true;
-    worldGroup.add(tFloor);
+    function buildSapShaft(side) {
+      const isHome = side > 0;
+      const startZ = side * TUNNEL.START_Z;
+      const endZ = side * TUNNEL.END_Z;
+      const midZ = (startZ + endZ) / 2;
 
-    // Flat duckboard planks laid evenly along the entire flat sap floor
-    for (let z = TUNNEL.START_Z - 0.3; z >= 0.85; z -= 0.42) {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 - 0.18, 0.045, 0.28), woodMat);
-      plank.position.set(tx, floorY + 0.022, z);
-      plank.receiveShadow = true;
-      worldGroup.add(plank);
-    }
+      // Continuous 100% FLAT floor straight from trench into the mid-field sap foxhole!
+      const tFloor = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.24, 0.18, shaftLen + 0.9), mudWallMat);
+      tFloor.position.set(tx, floorY - 0.09, midZ);
+      tFloor.receiveShadow = true;
+      worldGroup.add(tFloor);
 
-    // Flat timber-and-earth underground roof ONLY from Z = 13.0 to Z = 2.35 (buried cleanly under the +0.36 mud ridge!)
-    const roofEndZ = 2.35;
-    const tCeil = new THREE.Mesh(
-      new THREE.BoxGeometry(hw * 2 + 0.08, 0.06, TUNNEL.START_Z - roofEndZ),
-      tunnelEarthMat
-    );
-    tCeil.position.set(tx, ceilY + 0.03, (TUNNEL.START_Z + roofEndZ) / 2);
-    worldGroup.add(tCeil);
-
-    // Side earthen walls running cleanly along the flat sap shaft + open-sky crater walls (top tucked cleanly below ground!)
-    for (const sx of [tx - hw - 0.1, tx + hw + 0.1]) {
-      const sWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, shaftH, shaftLen + 0.25), tunnelEarthMat);
-      sWall.position.set(sx, floorY + shaftH / 2, midZ);
-      worldGroup.add(sWall);
-    }
-
-    // Front earthen wall & raised firing step inside the open-sky Forward Sap Foxhole (Z = 0.75 -> -0.15)!
-    const foxFrontWall = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.24, shaftH - 0.18, 0.22), corrugatedMat);
-    foxFrontWall.position.set(tx, floorY + (shaftH - 0.18) / 2, -0.24);
-    registerSolid(foxFrontWall, 'metal');
-    worldGroup.add(foxFrontWall);
-
-    // Clean earthen/timber firing step inside the mid-field sap foxhole (Y = -1.05, exact same step height as main trench!)
-    const foxStepH = TRENCH.STEP_Y - floorY; // 0.60m
-    const foxStep = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 - 0.04, foxStepH, 0.92), woodMat);
-    foxStep.position.set(tx, floorY + foxStepH / 2, 0.3);
-    foxStep.castShadow = true;
-    foxStep.receiveShadow = true;
-    registerSolid(foxStep, 'wood');
-    worldGroup.add(foxStep);
-
-    // Low protective sandbag lip along the north edge of the forward sap foxhole!
-    buildSandbagWall(tx - 1.18, tx + 1.18, -0.58, -0.22, 0.34, 31, {
-      id: 'sap_outpost_bags',
-      label: 'Forward Sap Sandbags',
-      side: 'allies',
-      maxHp: 90,
-    });
-
-    // Timber mine-shaft shoring frames along the flat covered tunnel section (Z = 11.8 -> 2.3)
-    for (let z = 11.8; z >= 2.2; z -= 1.9) {
-      for (const sx of [tx - hw + 0.07, tx + hw - 0.07]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, shaftH, 0.14), darkWoodMat);
-        post.position.set(sx, floorY + shaftH / 2, z);
-        worldGroup.add(post);
+      // Flat duckboard planks laid evenly along the flat sap floor
+      for (let d = 0.3; d <= shaftLen - 0.95; d += 0.42) {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 - 0.18, 0.045, 0.28), woodMat);
+        plank.position.set(tx, floorY + 0.022, startZ - side * d);
+        plank.receiveShadow = true;
+        worldGroup.add(plank);
       }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.06, 0.14, 0.16), darkWoodMat);
-      beam.position.set(tx, ceilY - 0.05, z);
-      worldGroup.add(beam);
-    }
 
-    // Warm hanging mine lanterns inside the flat sap shaft
-    for (const lz of [10.0, 6.2, 2.6]) {
-      const lPos = new THREE.Vector3(tx + hw - 0.16, ceilY - 0.24, lz);
-      const bulb = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.05, 0.065, 0.16, 7),
-        new THREE.MeshStandardMaterial({
-          color: 0xffc675,
-          emissive: 0xff922e,
-          emissiveIntensity: 1.8,
-        })
-      );
-      bulb.position.copy(lPos);
-      worldGroup.add(bulb);
+      // Flat timber-and-earth underground roof ONLY from ±13.0 to ±3.35 (buried cleanly under the +0.36 mud ridge!)
+      const roofLen = TUNNEL.START_Z - roofEndZ;
+      const tCeil = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.08, 0.06, roofLen), tunnelEarthMat);
+      tCeil.position.set(tx, ceilY + 0.03, side * ((TUNNEL.START_Z + roofEndZ) / 2));
+      worldGroup.add(tCeil);
 
-      const mLight = new THREE.PointLight(0xffa448, 2.5, 8.5, 1.5);
-      mLight.position.copy(lPos);
-      worldGroup.add(mLight);
-      lanterns.push({ light: mLight, baseIntensity: 2.5, phase: rand() * 10 });
-    }
+      // Side earthen walls running cleanly along the flat sap shaft + open-sky foxhole walls
+      for (const sx of [tx - hw - 0.1, tx + hw + 0.1]) {
+        const sWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, shaftH, shaftLen + 0.25), tunnelEarthMat);
+        sWall.position.set(sx, floorY + shaftH / 2, midZ);
+        worldGroup.add(sWall);
+      }
 
-    // 5 Progressive Flat Diggable Earth Plugs stretching straight from Home Trench -> Mid-Field Sap Foxhole!
-    const segLen = shaftLen / TUNNEL.SEGMENTS; // 2.6m each
-    for (let i = 0; i < TUNNEL.SEGMENTS; i++) {
-      const zMid = TUNNEL.START_Z - (i + 0.5) * segLen;
-      const isExit = i === TUNNEL.SEGMENTS - 1;
+      // Front corrugated revetment wall & raised firing step inside the open-sky mid-field Sap Foxhole!
+      const foxFrontWall = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.24, shaftH - 0.18, 0.22), corrugatedMat);
+      foxFrontWall.position.set(tx, floorY + (shaftH - 0.18) / 2, endZ - side * 0.18);
+      registerSolid(foxFrontWall, 'metal');
+      worldGroup.add(foxFrontWall);
 
-      createDigBlock({
-        id: `dig_tunnel_${i}`,
-        zone: 'tunnel',
-        stageIndex: i,
-        label: isExit
-          ? 'FINAL SAP WALL (OPEN MID-FIELD FOXHOLE!)'
-          : `FORWARD SAP (${Math.round(((i + 1) / TUNNEL.SEGMENTS) * 100)}% TO MID-FIELD)`,
-        x: tx,
-        y: floorY + shaftH / 2,
-        z: zMid,
-        w: hw * 2 - 0.04,
-        h: shaftH + 0.04,
-        dLen: segLen + 0.02,
-        maxScoops: TUNNEL.SCOOPS_PER_SEGMENT,
+      const foxStepH = TRENCH.STEP_Y - floorY; // 0.60m
+      const foxStep = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 - 0.04, foxStepH, 0.90), woodMat);
+      foxStep.position.set(tx, floorY + foxStepH / 2, endZ + side * 0.44);
+      foxStep.castShadow = true;
+      foxStep.receiveShadow = true;
+      registerSolid(foxStep, 'wood');
+      worldGroup.add(foxStep);
+
+      // Low protective sandbag lip along the facing edge (Z = +0.96 vs Z = -0.96 -> ~6.3 ft apart!)
+      buildSandbagWall(tx - 1.15, tx + 1.15, side * 0.96, -0.22, 0.34, isHome ? 31 : 41, {
+        id: isHome ? 'sap_outpost_bags_home' : 'sap_outpost_bags_enemy',
+        label: isHome ? 'Home Forward Sap Sandbags' : 'Enemy Forward Sap Sandbags',
+        side: isHome ? 'allies' : 'central',
+        maxHp: 90,
       });
+
+      // Timber mine-shaft shoring frames along the covered tunnel section
+      for (let dist = 1.2; dist <= roofLen + 0.15; dist += 1.9) {
+        const zf = startZ - side * dist;
+        for (const sx of [tx - hw + 0.07, tx + hw - 0.07]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, shaftH, 0.14), darkWoodMat);
+          post.position.set(sx, floorY + shaftH / 2, zf);
+          worldGroup.add(post);
+        }
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.06, 0.14, 0.16), darkWoodMat);
+        beam.position.set(tx, ceilY - 0.05, zf);
+        worldGroup.add(beam);
+      }
+
+      // Warm hanging mine lanterns inside the flat sap shaft
+      for (const lDist of [3.0, 6.4, 9.5]) {
+        const lPos = new THREE.Vector3(tx + hw - 0.16, ceilY - 0.24, startZ - side * lDist);
+        const bulb = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.065, 0.16, 7),
+          new THREE.MeshStandardMaterial({
+            color: 0xffc675,
+            emissive: 0xff922e,
+            emissiveIntensity: 1.8,
+          })
+        );
+        bulb.position.copy(lPos);
+        worldGroup.add(bulb);
+
+        const mLight = new THREE.PointLight(0xffa448, isHome ? 2.4 : 1.8, 8.2, 1.5);
+        mLight.position.copy(lPos);
+        worldGroup.add(mLight);
+        lanterns.push({ light: mLight, baseIntensity: mLight.intensity, phase: rand() * 10 });
+      }
+
+      // 5 Progressive Flat Diggable Earth Plugs stretching from Trench -> Mid-Field Sap Foxhole!
+      const segLen = shaftLen / TUNNEL.SEGMENTS;
+      const zoneName = isHome ? 'tunnel' : 'enemy_tunnel';
+      for (let i = 0; i < TUNNEL.SEGMENTS; i++) {
+        const zMid = startZ - side * ((i + 0.5) * segLen);
+        const isExit = i === TUNNEL.SEGMENTS - 1;
+
+        createDigBlock({
+          id: `dig_${zoneName}_${i}`,
+          zone: zoneName,
+          stageIndex: i,
+          label: isExit
+            ? 'FINAL SAP WALL (OPEN MID-FIELD FOXHOLE!)'
+            : `${isHome ? 'FORWARD SAP' : 'ENEMY SAP'} (${Math.round(((i + 1) / TUNNEL.SEGMENTS) * 100)}% TO MID-FIELD)`,
+          x: tx,
+          y: floorY + shaftH / 2,
+          z: zMid,
+          w: hw * 2 - 0.04,
+          h: shaftH + 0.04,
+          dLen: segLen + 0.02,
+          maxScoops: TUNNEL.SCOOPS_PER_SEGMENT,
+        });
+      }
     }
+
+    buildSapShaft(1);  // Home Forward Sap (+13.0 -> +1.35)
+    buildSapShaft(-1); // Enemy Forward Sap (-13.0 -> -1.35, opening just ~6.5 ft away!)
   }
 
   // Left Wing Expansion: 3 slices from X = -8.6 out to -12.4 (unlocks flank embrasure at X = -10.4!)
@@ -1468,7 +1481,7 @@ export function buildWorld(scene, textures, assets = null) {
   buildMineLine(
     [
       { x: -4.8, z: -0.4 },
-      { x: 1.9, z: 0.6 },
+      { x: -1.5, z: 0.35 },
       { x: 5.6, z: -0.7 },
     ],
     'mid'
@@ -2338,6 +2351,7 @@ export function buildWorld(scene, textures, assets = null) {
     expansion.leftStage = 0;
     expansion.rightStage = 0;
     expansion.tunnelStage = 0;
+    expansion.enemyTunnelStage = 0;
     expansion.totalScoops = 0;
     for (const alc of expansion.alcoves) alc.stage = 0;
 
@@ -2353,12 +2367,49 @@ export function buildWorld(scene, textures, assets = null) {
     }
   }
 
+  // Advance Enemy AI's North Forward Sap by one segment (spawns visible dirt puffs above their sap ridge!)
+  function advanceEnemySap(effects = null) {
+    if (expansion.enemyTunnelStage >= TUNNEL.SEGMENTS) {
+      return { stage: expansion.enemyTunnelStage, pct: 100, breakthrough: false };
+    }
+    const target = digBlocks.find(
+      (b) => b.zone === 'enemy_tunnel' && b.stageIndex === expansion.enemyTunnelStage && !b.dugOut
+    );
+    if (!target) {
+      return { stage: expansion.enemyTunnelStage, pct: 100, breakthrough: false };
+    }
+    target.scoopsLeft = 0;
+    target.dugOut = true;
+    target.group.visible = false;
+    unregisterSolid(target.collider);
+    expansion.enemyTunnelStage += 1;
+
+    const surfacePos = new THREE.Vector3(
+      TUNNEL.X,
+      getNoMansLandHeight(TUNNEL.X, target.origPos.z) + 0.16,
+      target.origPos.z
+    );
+    if (effects) {
+      effects.spawnImpact(surfacePos, new THREE.Vector3(0, 1, 0), 'dirt');
+      if (expansion.enemyTunnelStage >= TUNNEL.SEGMENTS) {
+        effects.spawnDestructionBurst(surfacePos, 'dirt');
+      }
+    }
+    const pct = Math.round((expansion.enemyTunnelStage / TUNNEL.SEGMENTS) * 100);
+    return {
+      stage: expansion.enemyTunnelStage,
+      pct,
+      breakthrough: expansion.enemyTunnelStage >= TUNNEL.SEGMENTS,
+    };
+  }
+
   // Check if a dig block is the currently active front-most slice of its zone
   function isBlockAccessible(block) {
     if (block.dugOut) return false;
     if (block.zone === 'left') return block.stageIndex === expansion.leftStage;
     if (block.zone === 'right') return block.stageIndex === expansion.rightStage;
     if (block.zone === 'tunnel') return block.stageIndex === expansion.tunnelStage;
+    if (block.zone === 'enemy_tunnel') return block.stageIndex === expansion.enemyTunnelStage;
     const alc = expansion.alcoves.find((a) => a.id === block.zone);
     return alc ? block.stageIndex === alc.stage : false;
   }
@@ -2370,11 +2421,14 @@ export function buildWorld(scene, textures, assets = null) {
 
     for (const b of digBlocks) {
       if (!isBlockAccessible(b)) continue;
-      // For the long 3.3m sapper tunnel blocks, measure distance to the NEAR south face of the plug!
+      // Measure distance to the NEAR face of the tunnel earth plug!
+      const segLen = (TUNNEL.START_Z - TUNNEL.END_Z) / TUNNEL.SEGMENTS;
       const faceZ =
         b.zone === 'tunnel'
-          ? TUNNEL.START_Z - b.stageIndex * ((TUNNEL.START_Z - TUNNEL.END_Z) / TUNNEL.SEGMENTS)
-          : b.center.z;
+          ? TUNNEL.START_Z - b.stageIndex * segLen
+          : b.zone === 'enemy_tunnel'
+            ? -TUNNEL.START_Z + b.stageIndex * segLen
+            : b.center.z;
       const dx = b.center.x - playerPos.x;
       const dz = faceZ - playerPos.z;
       const dist = Math.hypot(dx, dz);
@@ -2402,9 +2456,10 @@ export function buildWorld(scene, textures, assets = null) {
       expansion.totalScoops += 1;
 
       const fxPos = target.center.clone();
-      if (target.zone === 'tunnel') {
+      if (target.zone === 'tunnel' || target.zone === 'enemy_tunnel') {
+        const sSign = target.zone === 'tunnel' ? 1 : -1;
         const segLen = (TUNNEL.START_Z - TUNNEL.END_Z) / TUNNEL.SEGMENTS;
-        fxPos.z = TUNNEL.START_Z - target.stageIndex * segLen - 0.35;
+        fxPos.z = sSign * (TUNNEL.START_Z - target.stageIndex * segLen - 0.35);
         fxPos.y = target.stageIndex === 0 ? TRENCH.FLOOR_Y + 0.85 : TUNNEL.FLOOR_Y + 0.95;
       } else {
         fxPos.x = THREE.MathUtils.lerp(fxPos.x, playerPos.x, 0.35);
@@ -2421,14 +2476,17 @@ export function buildWorld(scene, textures, assets = null) {
 
         if (target.zone === 'left') expansion.leftStage += 1;
         else if (target.zone === 'right') expansion.rightStage += 1;
-        else if (target.zone === 'tunnel') {
-          expansion.tunnelStage += 1;
-          const pct = Math.round((expansion.tunnelStage / TUNNEL.SEGMENTS) * 100);
+        else if (target.zone === 'tunnel' || target.zone === 'enemy_tunnel') {
+          if (target.zone === 'tunnel') expansion.tunnelStage += 1;
+          else expansion.enemyTunnelStage += 1;
+          const st = target.zone === 'tunnel' ? expansion.tunnelStage : expansion.enemyTunnelStage;
+          const pct = Math.round((st / TUNNEL.SEGMENTS) * 100);
           return {
             type: 'tunnel_advanced',
-            stage: expansion.tunnelStage,
+            zone: target.zone,
+            stage: st,
             pct,
-            breakthrough: expansion.tunnelStage >= TUNNEL.SEGMENTS,
+            breakthrough: st >= TUNNEL.SEGMENTS,
           };
         } else {
           const alc = expansion.alcoves.find((a) => a.id === target.zone);
@@ -2456,6 +2514,9 @@ export function buildWorld(scene, textures, assets = null) {
         } else if (target.zone === 'tunnel') {
           target.group.scale.z = frac;
           target.group.position.z = target.origPos.z - (1 - frac) * target.dLen * 0.5;
+        } else if (target.zone === 'enemy_tunnel') {
+          target.group.scale.z = frac;
+          target.group.position.z = target.origPos.z + (1 - frac) * target.dLen * 0.5;
         } else {
           target.group.scale.z = frac;
           target.group.position.z = target.origPos.z + (1 - frac) * target.dLen * 0.5;
@@ -2532,49 +2593,75 @@ export function buildWorld(scene, textures, assets = null) {
     return { type: 'mud_scoop' };
   }
 
-  // Clamp player across Home Trench + Flat Sap Tunnel + Mid-Field Sap Foxhole + Over-The-Top No Man's Land + Enemy Trench!
+  // Clamp player across Home Trench + Dual Flat Sap Tunnels + Open-Sky Mid-Field Foxholes + No Man's Land + Enemy Trench!
   function clampAlliedPosition(pos, radius, playerState = null) {
     const segLen = (TUNNEL.START_Z - TUNNEL.END_Z) / TUNNEL.SEGMENTS;
-    const tunnelFrontZ = TUNNEL.START_Z - expansion.tunnelStage * segLen;
+    const homeFrontZ = TUNNEL.START_Z - expansion.tunnelStage * segLen;
+    const enemyFrontZ = -TUNNEL.START_Z + expansion.enemyTunnelStage * segLen;
     const tMinX = TUNNEL.X - TUNNEL.HALF_W + radius * 0.82;
     const tMaxX = TUNNEL.X + TUNNEL.HALF_W - radius * 0.82;
     const alignedWithTunnel = pos.x >= tMinX - 0.16 && pos.x <= tMaxX + 0.16;
-    const sapCompleted = expansion.tunnelStage >= TUNNEL.SEGMENTS;
+    const homeSapCompleted = expansion.tunnelStage >= TUNNEL.SEGMENTS;
+    const enemySapCompleted = expansion.enemyTunnelStage >= TUNNEL.SEGMENTS;
     const inTunnel = Boolean(playerState && playerState.inTunnel);
     const feetY = playerState ? playerState.feetY : pos.y;
 
-    // 1. FLAT SAP TUNNEL & OPEN-SKY MID-FIELD FOXHOLE (ZERO RAMPS!)
+    // 1. DUAL FLAT SAP TUNNELS & OPEN-SKY MID-FIELD FOXHOLES (ZERO RAMPS!)
     if (inTunnel) {
-      // Walked cleanly back south into the Home Trench
-      if (pos.z >= TRENCH.ALLIED_PARAPET_Z + 0.65) {
-        if (playerState) playerState.inTunnel = false;
-      } else if (sapCompleted && pos.z <= 2.05 && feetY >= TRENCH.STEP_Y + 0.24) {
-        // Jumped (Space + W) cleanly UP AND OUT of the open-sky Forward Sap Foxhole onto No Man's Land!
-        if (playerState) playerState.inTunnel = false;
-        pos.x = THREE.MathUtils.clamp(pos.x, -13.5, 13.5);
-        return;
+      if (pos.z >= 0) {
+        // Home (+Z) Sap Tunnel
+        if (pos.z >= TRENCH.ALLIED_PARAPET_Z + 0.65) {
+          if (playerState) playerState.inTunnel = false;
+        } else if (homeSapCompleted && pos.z <= TUNNEL.ROOF_END_Z && feetY >= TRENCH.STEP_Y + 0.24) {
+          if (playerState) playerState.inTunnel = false;
+          pos.x = THREE.MathUtils.clamp(pos.x, -13.5, 13.5);
+          return;
+        } else {
+          pos.x = THREE.MathUtils.clamp(pos.x, tMinX, tMaxX);
+          const minZ = homeSapCompleted ? TUNNEL.END_Z + 0.08 : homeFrontZ + radius;
+          pos.z = Math.max(pos.z, minZ);
+          return;
+        }
       } else {
-        pos.x = THREE.MathUtils.clamp(pos.x, tMinX, tMaxX);
-        const minZ = sapCompleted ? TUNNEL.END_Z + 0.06 : tunnelFrontZ + radius;
-        pos.z = Math.max(pos.z, minZ);
-        return;
+        // Enemy (-Z) Sap Tunnel
+        if (pos.z <= TRENCH.ENEMY_PARAPET_Z - 0.65) {
+          if (playerState) playerState.inTunnel = false;
+        } else if (enemySapCompleted && pos.z >= -TUNNEL.ROOF_END_Z && feetY >= TRENCH.STEP_Y + 0.24) {
+          if (playerState) playerState.inTunnel = false;
+          pos.x = THREE.MathUtils.clamp(pos.x, -13.5, 13.5);
+          return;
+        } else {
+          pos.x = THREE.MathUtils.clamp(pos.x, tMinX, tMaxX);
+          const maxZ = enemySapCompleted ? -TUNNEL.END_Z - 0.08 : enemyFrontZ - radius;
+          pos.z = Math.min(pos.z, maxZ);
+          return;
+        }
       }
     }
 
     // 2. ABOVE GROUND: NO MAN'S LAND (Z between -12.75 and +12.75)!
     if (pos.z < TRENCH.ALLIED_PARAPET_Z - 0.15 && pos.z > TRENCH.ENEMY_PARAPET_Z + 0.15) {
-      // Drop back down cleanly into the open-sky completed Forward Sap Foxhole if stepping into the pit!
-      if (sapCompleted && alignedWithTunnel && pos.z >= -0.05 && pos.z <= 2.0 && feetY < -0.55) {
+      // Drop back down cleanly into EITHER open-sky completed Forward Sap Foxhole pit!
+      if (homeSapCompleted && alignedWithTunnel && pos.z >= TUNNEL.END_Z - 0.05 && pos.z <= TUNNEL.ROOF_END_Z - 0.05 && feetY < -0.55) {
+        if (playerState) playerState.inTunnel = true;
+      } else if (enemySapCompleted && alignedWithTunnel && pos.z <= -TUNNEL.END_Z + 0.05 && pos.z >= -TUNNEL.ROOF_END_Z + 0.05 && feetY < -0.55) {
         if (playerState) playerState.inTunnel = true;
       }
       pos.x = THREE.MathUtils.clamp(pos.x, -13.5, 13.5);
       return;
     }
 
-    // 3. OPPOSING ENEMY TRENCH (jumped over the enemy parapet!)
+    // 3. OPPOSING ENEMY TRENCH (jumped over the enemy parapet or emerged from Enemy Sap!)
     if (pos.z <= TRENCH.ENEMY_PARAPET_Z + 0.15) {
       pos.x = THREE.MathUtils.clamp(pos.x, -8.0, 8.0);
+      const canEnterEnemySap = expansion.enemyTunnelStage > 0 && alignedWithTunnel && feetY < -1.1;
       if (pos.z > TRENCH.ENEMY_PARAPET_Z - radius && feetY < TRENCH.STEP_Y + 0.26) {
+        if (canEnterEnemySap) {
+          if (playerState) playerState.inTunnel = true;
+          pos.x = THREE.MathUtils.clamp(pos.x, tMinX, tMaxX);
+          pos.z = Math.min(pos.z, enemyFrontZ - radius);
+          return;
+        }
         pos.z = TRENCH.ENEMY_PARAPET_Z - radius;
       }
       pos.z = Math.max(pos.z, TRENCH.ENEMY_REAR_Z + radius);
@@ -2592,7 +2679,7 @@ export function buildWorld(scene, textures, assets = null) {
       if (canEnterSap) {
         if (playerState) playerState.inTunnel = true;
         pos.x = THREE.MathUtils.clamp(pos.x, tMinX, tMaxX);
-        pos.z = Math.max(pos.z, tunnelFrontZ + radius);
+        pos.z = Math.max(pos.z, homeFrontZ + radius);
         return;
       } else if (canVaultParapet) {
         pos.x = THREE.MathUtils.clamp(pos.x, minX, maxX);
@@ -2626,16 +2713,18 @@ export function buildWorld(scene, textures, assets = null) {
     pos.z = Math.min(pos.z, maxZ);
   }
 
-  // Exact player floor height: 100% FLAT inside Sap Tunnel (-1.65) + Firing Step (-1.05) in mid-field Foxhole!
+  // Exact player floor height: 100% FLAT inside BOTH Sap Tunnels (-1.65) + Firing Step (-1.05) in mid-field Foxholes!
   function getPlayerFloorY(x, z, inTunnel = false) {
     const inPortalX = Math.abs(x - TUNNEL.X) < TUNNEL.HALF_W + 0.08;
 
     if (inTunnel) {
-      // Stepping forward onto the mid-field sap foxhole's front firing step (Z < 0.78) lifts cleanly to -1.05!
-      if (expansion.tunnelStage >= TUNNEL.SEGMENTS && z < 0.78) {
+      if (z > 0 && expansion.tunnelStage >= TUNNEL.SEGMENTS && z < TUNNEL.END_Z + 0.9) {
         return TRENCH.STEP_Y;
       }
-      return TRENCH.FLOOR_Y; // 100% FLAT everywhere else inside the sap tunnel!
+      if (z < 0 && expansion.enemyTunnelStage >= TUNNEL.SEGMENTS && z > -TUNNEL.END_Z - 0.9) {
+        return TRENCH.STEP_Y;
+      }
+      return TRENCH.FLOOR_Y; // 100% FLAT everywhere else inside either sap tunnel!
     }
 
     // Above-ground No Man's Land sculpted craters & parapet lips!
@@ -2644,9 +2733,12 @@ export function buildWorld(scene, textures, assets = null) {
       if (absZ > 12.15) {
         return TRENCH.SILL_Y + 0.04;
       }
-      // Stepping into the open-sky completed Forward Sap Foxhole pit from No Man's Land!
-      if (expansion.tunnelStage >= TUNNEL.SEGMENTS && inPortalX && z >= -0.05 && z <= 2.0) {
-        return z < 0.78 ? TRENCH.STEP_Y : TRENCH.FLOOR_Y;
+      // Stepping into EITHER open-sky completed Forward Sap Foxhole pit from No Man's Land!
+      if (expansion.tunnelStage >= TUNNEL.SEGMENTS && inPortalX && z >= TUNNEL.END_Z - 0.05 && z <= TUNNEL.ROOF_END_Z - 0.05) {
+        return z < TUNNEL.END_Z + 0.9 ? TRENCH.STEP_Y : TRENCH.FLOOR_Y;
+      }
+      if (expansion.enemyTunnelStage >= TUNNEL.SEGMENTS && inPortalX && z <= -TUNNEL.END_Z + 0.05 && z >= -TUNNEL.ROOF_END_Z + 0.05) {
+        return z > -TUNNEL.END_Z - 0.9 ? TRENCH.STEP_Y : TRENCH.FLOOR_Y;
       }
       return getNoMansLandHeight(x, z);
     }
@@ -2669,15 +2761,16 @@ export function buildWorld(scene, textures, assets = null) {
       return TRENCH.FLOOR_Y;
     }
 
-    if (z > TRENCH.ENEMY_STEP_BACK_Z) {
+    if (z > TRENCH.ENEMY_STEP_BACK_Z && !inPortalX) {
       return TRENCH.STEP_Y;
     }
     return TRENCH.FLOOR_Y;
   }
 
-  // Check if player is inside the open-sky mid-field sap foxhole (Z <= 2.05) vs under the covered tunnel roof (Z > 2.05)
+  // Check if player is under EITHER covered sap tunnel roof (|Z| > ROOF_END_Z) vs open-sky mid-field foxholes
   function isUnderSapRoof(pos, inTunnel) {
-    return Boolean(inTunnel && pos.z > 2.05 && pos.z < TRENCH.ALLIED_PARAPET_Z + 0.15);
+    const absZ = Math.abs(pos.z);
+    return Boolean(inTunnel && absZ > TUNNEL.ROOF_END_Z - 0.12 && absZ < TRENCH.ALLIED_PARAPET_Z + 0.15);
   }
 
   function applyPlayerFaction(factionId) {
@@ -2777,6 +2870,7 @@ export function buildWorld(scene, textures, assets = null) {
     disarmMineVisual,
     resetMines,
     resetDigging,
+    advanceEnemySap,
     getDigTarget,
     performShovelDig,
     clampAlliedPosition,

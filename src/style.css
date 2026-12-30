@@ -1502,6 +1502,36 @@ body {
   color: #f3ffe9 !important;
 }
 
+.dday-mode-btn.active {
+  background: rgba(74, 126, 166, 0.38) !important;
+  border-color: #8cc5e8 !important;
+  color: #eef8ff !important;
+}
+
+#dday-bar {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  background: rgba(16, 20, 24, 0.88);
+  border: 1px solid rgba(140, 197, 232, 0.48);
+  border-top: 2px solid #8cc5e8;
+  padding: 8px 22px;
+  border-radius: 3px;
+  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.54);
+}
+
+.dday-kicker {
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: #8cc5e8;
+  white-space: nowrap;
+}
+
 #campaign-bar {
   position: absolute;
   top: 16px;

@@ -14,6 +14,11 @@ export class HUDController {
       scoreboardBar: document.getElementById('scoreboard-bar'),
       defenseBar: document.getElementById('defense-bar'),
       campaignBar: document.getElementById('campaign-bar'),
+      ddayBar: document.getElementById('dday-bar'),
+      ddayObj: document.getElementById('dday-obj'),
+      ddayRemaining: document.getElementById('dday-remaining'),
+      ddayKills: document.getElementById('dday-kills'),
+      ddaySquad: document.getElementById('dday-squad'),
       campLandmark: document.getElementById('camp-landmark'),
       campMinesNum: document.getElementById('camp-mines-num'),
       campWatches: document.getElementById('camp-watches'),
@@ -326,6 +331,31 @@ export class HUDController {
     this.setScreen('ended');
   }
 
+  showDdaySummary(won, role, stats, faction) {
+    if (this.el.statLbl1) this.el.statLbl1.textContent = 'YOUR KILLS';
+    if (this.el.statLbl2) this.el.statLbl2.textContent = 'HEADSHOTS';
+    if (this.el.statLbl3) this.el.statLbl3.textContent = 'ACCURACY';
+    this.el.statAllyLabel.textContent = 'SQUAD KILLS';
+    this.el.endKicker.textContent = won
+      ? role === 'attacker'
+        ? 'ATLANTIC WALL BREACHED'
+        : 'BEACHHEAD REPELLED'
+      : 'FALLEN ON OMAHA BEACH';
+    this.el.endTitle.textContent = won
+      ? role === 'attacker'
+        ? 'OMAHA BEACH SECURED!'
+        : 'BUNKERS WN-62 HELD!'
+      : `${faction.shortLabel} ASSAULT FAILED`;
+    this.el.endTitle.style.color = won ? 'var(--allies)' : 'var(--central)';
+    this.el.endScore.textContent = 'JUNE 6, 1944';
+    this.el.statKills.textContent = String(stats.playerKills);
+    this.el.statHeadshots.textContent = String(stats.headshots);
+    const acc = stats.shotsFired > 0 ? Math.round((stats.shotsHit / stats.shotsFired) * 100) : 0;
+    this.el.statAcc.textContent = `${acc}%`;
+    this.el.statAllyKills.textContent = String(stats.allyKills);
+    this.setScreen('ended');
+  }
+
   update(dt, state) {
     const {
       player,
@@ -348,16 +378,19 @@ export class HUDController {
       scenario,
       defenseInfo,
       campaignInfo,
+      ddayInfo,
     } = state;
 
-    // Toggle 2v2 Scoreboard vs MG Wave Defense Header Bar vs Main Campaign Bar
+    // Toggle 2v2 Scoreboard vs MG Wave Defense Bar vs Main Campaign Bar vs D-Day Beach Bar
     const isDefense = scenario === 'defense';
     const isCampaign = scenario === 'campaign';
-    this.el.scoreboardBar.classList.toggle('hidden', isDefense || isCampaign);
+    const isDday = scenario === 'dday';
+    this.el.scoreboardBar.classList.toggle('hidden', isDefense || isCampaign || isDday);
     this.el.defenseBar.classList.toggle('hidden', !isDefense);
     this.el.campaignBar.classList.toggle('hidden', !isCampaign);
+    if (this.el.ddayBar) this.el.ddayBar.classList.toggle('hidden', !isDday);
     this.el.proxChatPanel.classList.toggle('hidden', !isCampaign);
-    this.el.allyCard.classList.toggle('hidden', isCampaign);
+    this.el.allyCard.classList.toggle('hidden', isCampaign || isDday);
 
     if (this.trinketToastTimer > 0) {
       this.trinketToastTimer -= dt;
@@ -440,13 +473,18 @@ export class HUDController {
       this.el.hudKeyHints.dataset.mode = 'campaign';
     }
 
-    if (isDefense && defenseInfo) {
+    if (isDday && ddayInfo && this.el.ddayObj) {
+      this.el.ddayObj.textContent = ddayInfo.stageTitle;
+      this.el.ddayRemaining.textContent = String(ddayInfo.hostilesLeft);
+      this.el.ddayKills.textContent = `KILLS: ${ddayInfo.kills}`;
+      this.el.ddaySquad.textContent = `SQUAD ALIVE: ${ddayInfo.squadAlive} / ${ddayInfo.squadTotal}`;
+    } else if (isDefense && defenseInfo) {
       this.el.defWaveLabel.textContent = `WAVE ${defenseInfo.wave} / ${defenseInfo.totalWaves}`;
       this.el.defWaveTitle.textContent = defenseInfo.title;
       this.el.defRemaining.textContent = String(defenseInfo.remaining);
       this.el.defKillsLabel.textContent = `KILLS: ${defenseInfo.kills}`;
       this.el.defSideLabel.textContent = `${faction.label} • HOLD THE LINE`;
-    } else if (!isCampaign) {
+    } else if (!isCampaign && !isDday) {
       // Scoreboard & 2v2 alive indicators (works cleanly for both U.S. and German sides!)
       this.el.scoreAllies.textContent = String(alliesScore);
       this.el.scoreCentral.textContent = String(centralScore);
@@ -544,6 +582,30 @@ export class HUDController {
       } else {
         this.el.postureBadge.textContent = 'PATROL WALKING • EXPLORE & LISTEN';
         this.el.postureBadge.classList.remove('exposed');
+      }
+    } else if (isDday && ddayInfo) {
+      const pz = player.position.z;
+      const inBunker = pz <= -26.2 && Math.abs(Math.abs(player.position.x) - 13) <= 3.7;
+      if (pz > 37.5) {
+        this.el.postureBadge.textContent = ddayInfo.rampOpen ? 'HIGGINS BOAT • RAMP DOWN!' : 'HIGGINS LCVP • BRACE FOR LANDING';
+        this.el.postureBadge.classList.remove('exposed');
+      } else if (inBunker) {
+        this.el.postureBadge.textContent = 'ATLANTIC WALL • CONCRETE BUNKER';
+        this.el.postureBadge.classList.remove('exposed');
+      } else if (pz < -2.0) {
+        this.el.postureBadge.textContent = player.crouchAmount > 0.5 ? 'NORMANDY BLUFFS • CROUCHED' : 'NORMANDY BLUFFS • ASSAULT!';
+        this.el.postureBadge.classList.toggle('exposed', player.crouchAmount <= 0.5);
+      } else if (pz <= 3.2) {
+        this.el.postureBadge.textContent = 'CONCRETE SEAWALL • SHINGLE COVER';
+        this.el.postureBadge.classList.remove('exposed');
+      } else {
+        this.el.postureBadge.textContent =
+          player.proneAmount > 0.5
+            ? 'OMAHA BEACH • PRONE IN SAND'
+            : player.crouchAmount > 0.5
+              ? 'OMAHA BEACH • CROUCHED'
+              : 'OMAHA BEACH • UNDER MG FIRE!';
+        this.el.postureBadge.classList.toggle('exposed', player.proneAmount <= 0.5 && player.crouchAmount <= 0.5);
       }
     } else if (player.mountedMg) {
       this.el.postureBadge.textContent = 'MOUNTED MG • [E] DISMOUNT • [C] COVER';

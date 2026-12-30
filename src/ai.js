@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GRENADE, MINES, TRENCH } from './constants.js';
+import { GRENADE, MINES, TRENCH, TUNNEL } from './constants.js';
 import { getNoMansLandHeight } from './world.js';
 
 function lerpAngle(a, b, t) {
@@ -54,6 +54,9 @@ export class TrenchAIManager {
     this.raycaster = new THREE.Raycaster();
     this.difficulty = null;
     this.enemyGrenadeCooldown = 14;
+    this.enemySapTimer = 5.5;
+    this.enemySapAnnounced = false;
+    this.enemySapOccupantId = null;
     this.setSoldiers(soldiers);
   }
 
@@ -98,6 +101,9 @@ export class TrenchAIManager {
   resetForRound(difficulty, playerSpawnX) {
     this.difficulty = difficulty;
     this.enemyGrenadeCooldown = difficulty.enemyGrenadeInterval * 1.05;
+    this.enemySapTimer = 5.2;
+    this.enemySapAnnounced = false;
+    this.enemySapOccupantId = null;
 
     // Assign clean starting slots (ally opposite side of player; enemies spaced apart)
     const playerSlot = this._nearestSlot(playerSpawnX);
@@ -134,6 +140,10 @@ export class TrenchAIManager {
     b.chargeWeavePhase = Math.random() * Math.PI * 2;
     soldier.isCharging = false;
     soldier.vaultHeightOverride = null;
+    soldier.customFloorY = null;
+    b.sapStage = 0;
+    b.sapStayTimer = 0;
+    b.sapPeekToggle = false;
   }
 
   _nearestSlot(x) {
@@ -309,16 +319,20 @@ export class TrenchAIManager {
         });
       }
     } else {
-      // Your trenchmate targets the 2 opposing trench soldiers
+      // Your trenchmate targets the 2 opposing trench soldiers (ignoring any enemy hidden underground under sap roof!)
       for (const e of this.enemies) {
         if (!e.alive) continue;
         const eb = this.brains.get(e.id);
+        if (eb.state === 'SAP_TRANSIT' && e.position.z < -TUNNEL.ROOF_END_Z) continue;
         targets.push({
           type: 'soldier',
           ref: e,
           head: e.getHeadWorldPos(),
           chest: e.getChestWorldPos(),
-          exposed: eb.state === 'PEEK_AIM' || this.brains.get(this.ally.id).state === 'TRENCH_RAID',
+          exposed:
+            eb.state === 'PEEK_AIM' ||
+            (eb.state === 'SAP_FOXHOLE' && eb.sapPeekToggle) ||
+            this.brains.get(this.ally.id).state === 'TRENCH_RAID',
         });
       }
     }
@@ -347,9 +361,24 @@ export class TrenchAIManager {
   }
 
   update(dt, player, isLiveCombat) {
-    // Update grenade throw timer for enemy squad
-    if (isLiveCombat && this.enemyGrenadeCooldown > 0) {
-      this.enemyGrenadeCooldown -= dt;
+    // Update grenade throw timer & Enemy Forward Sap digging progression!
+    if (isLiveCombat) {
+      if (this.enemyGrenadeCooldown > 0) this.enemyGrenadeCooldown -= dt;
+
+      const anyEnemyAlive = this.enemies.some((e) => e.alive);
+      if (anyEnemyAlive && this.callbacks.advanceEnemySap && (!this.callbacks.isEnemySapOpen || !this.callbacks.isEnemySapOpen())) {
+        this.enemySapTimer -= dt;
+        if (this.enemySapTimer <= 0) {
+          this.enemySapTimer = 5.0;
+          const res = this.callbacks.advanceEnemySap();
+          if (res && res.breakthrough && !this.enemySapAnnounced) {
+            this.enemySapAnnounced = true;
+            this._emitCallout(
+              'Watch the middle! Enemy broke through their Forward Sap — right across from ours!'
+            );
+          }
+        }
+      }
     }
 
     for (const s of this.allAI) {
@@ -386,6 +415,19 @@ export class TrenchAIManager {
         b.state === 'TRENCH_RAID'
       ) {
         this._updateOverTheTop(dt, s, b, player);
+        continue;
+      }
+
+      // =========================================================
+      // ENEMY FORWARD SAP TUNNEL ASSAULT (Emerge ~6.5 ft from Home Sap!)
+      // =========================================================
+      if (
+        b.state === 'SAP_ENTER' ||
+        b.state === 'SAP_TRANSIT' ||
+        b.state === 'SAP_FOXHOLE' ||
+        b.state === 'SAP_RETREAT'
+      ) {
+        this._updateEnemySap(dt, s, b, player);
         continue;
       }
 
@@ -428,19 +470,35 @@ export class TrenchAIManager {
             b.reloading = false;
           }
 
-          // Decide whether to relocate to a different firing slot or peek right here
-          const relocateChance = b.suppressedTimer > 0 ? 0.85 : 0.48;
-          if (Math.random() < relocateChance) {
-            const nextSlot = this._pickNewSlot(s, player);
-            if (nextSlot !== b.slotIndex) {
-              b.targetSlotIndex = nextSlot;
-              b.state = 'RELOCATE';
-              b.moveStage = 0;
+          // If Enemy Forward Sap is open and unoccupied, let one enemy advance underground into mid-field sap foxhole!
+          if (
+            !s.isFriendly &&
+            this.callbacks.isEnemySapOpen &&
+            this.callbacks.isEnemySapOpen() &&
+            (!this.enemySapOccupantId || !this.enemies.some((e) => e.id === this.enemySapOccupantId && e.alive)) &&
+            Math.random() < 0.48
+          ) {
+            this.enemySapOccupantId = s.id;
+            b.state = 'SAP_ENTER';
+            b.sapStage = 0;
+            b.sapStayTimer = 9 + Math.random() * 6;
+            b.sapPeekToggle = false;
+            b.stateTimer = 0.7;
+          } else {
+            // Decide whether to relocate to a different firing slot or peek right here
+            const relocateChance = b.suppressedTimer > 0 ? 0.85 : 0.48;
+            if (Math.random() < relocateChance) {
+              const nextSlot = this._pickNewSlot(s, player);
+              if (nextSlot !== b.slotIndex) {
+                b.targetSlotIndex = nextSlot;
+                b.state = 'RELOCATE';
+                b.moveStage = 0;
+              } else {
+                this._enterPeek(b);
+              }
             } else {
               this._enterPeek(b);
             }
-          } else {
-            this._enterPeek(b);
           }
         }
       } else if (b.state === 'RELOCATE') {
@@ -751,6 +809,143 @@ export class TrenchAIManager {
       // Suppress nearby opposing AI
       this.notifySuppression(worldHit.point, shooter.team);
     }
+  }
+
+  // Enemy Forward Sap Tunnel state machine: walk underground into North Sap -> emerge in mid-field Foxhole (~6.5 ft from Home Sap)!
+  _updateEnemySap(dt, s, b, player) {
+    const moveSpeed = 3.25;
+    if (b.state === 'SAP_ENTER') {
+      s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.55, Math.min(1, dt * 9));
+      s.aimAmount = THREE.MathUtils.lerp(s.aimAmount, 0.1, Math.min(1, dt * 8));
+      s.setGlintIntensity(0);
+      const deepZ = -14.85;
+      if (b.sapStage === 0) {
+        const dz = deepZ - s.position.z;
+        if (Math.abs(dz) < 0.1) {
+          s.position.z = deepZ;
+          b.sapStage = 1;
+        } else {
+          s.position.z += Math.sign(dz) * Math.min(Math.abs(dz), moveSpeed * dt);
+        }
+      } else if (b.sapStage === 1) {
+        const dx = TUNNEL.X - s.position.x;
+        if (Math.abs(dx) < 0.08) {
+          s.position.x = TUNNEL.X;
+          b.sapStage = 2;
+        } else {
+          s.position.x += Math.sign(dx) * Math.min(Math.abs(dx), moveSpeed * dt);
+          s.facingYaw = dx > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+        }
+      } else {
+        const mouthZ = -TUNNEL.START_Z + 0.15;
+        const dz = mouthZ - s.position.z;
+        s.facingYaw = lerpAngle(s.facingYaw, Math.PI, Math.min(1, dt * 10));
+        s.customFloorY = TRENCH.FLOOR_Y;
+        if (Math.abs(dz) < 0.1) {
+          s.position.z = mouthZ;
+          b.state = 'SAP_TRANSIT';
+        } else {
+          s.position.z += Math.sign(dz) * Math.min(Math.abs(dz), moveSpeed * dt);
+        }
+      }
+      s.updatePose(dt, moveSpeed, true);
+      return;
+    }
+
+    if (b.state === 'SAP_TRANSIT') {
+      const targetZ = -TUNNEL.END_Z - 0.42;
+      s.position.x = TUNNEL.X;
+      s.facingYaw = lerpAngle(s.facingYaw, Math.PI, Math.min(1, dt * 10));
+      const underRoof = s.position.z < -TUNNEL.ROOF_END_Z;
+      s.customFloorY = s.position.z > -TUNNEL.END_Z - 0.85 ? TRENCH.STEP_Y : TRENCH.FLOOR_Y;
+      s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, underRoof ? 0.45 : 0.9, Math.min(1, dt * 10));
+      s.setGlintIntensity(0);
+      const dz = targetZ - s.position.z;
+      if (Math.abs(dz) < 0.08) {
+        s.position.z = targetZ;
+        s.customFloorY = TRENCH.STEP_Y;
+        b.state = 'SAP_FOXHOLE';
+        b.sapPeekToggle = false;
+        b.stateTimer = 0.65;
+        b.aimTimer = 0;
+        b.aimDuration = 0.78;
+      } else {
+        s.position.z += Math.sign(dz) * Math.min(Math.abs(dz), moveSpeed * dt);
+      }
+      s.updatePose(dt, moveSpeed, true);
+      return;
+    }
+
+    if (b.state === 'SAP_FOXHOLE') {
+      s.position.x = TUNNEL.X;
+      s.position.z = -TUNNEL.END_Z - 0.42;
+      s.customFloorY = TRENCH.STEP_Y;
+      b.sapStayTimer -= dt;
+
+      if (b.sapStayTimer <= 0 || b.suppressedTimer > 1.0) {
+        b.state = 'SAP_RETREAT';
+        s.setGlintIntensity(0);
+        s.updatePose(dt, 0, false);
+        return;
+      }
+
+      const target = this._chooseTarget(s, player);
+      if (!target) {
+        s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 1.0, Math.min(1, dt * 10));
+        s.setGlintIntensity(0);
+        s.updatePose(dt, 0, false);
+        return;
+      }
+
+      if (!b.sapPeekToggle) {
+        s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 1.0, Math.min(1, dt * 10));
+        s.aimAmount = THREE.MathUtils.lerp(s.aimAmount, 0.0, Math.min(1, dt * 8));
+        s.setGlintIntensity(0);
+        b.stateTimer -= dt;
+        if (b.stateTimer <= 0) {
+          b.sapPeekToggle = true;
+          b.aimTimer = 0;
+          b.aimDuration = Math.max(0.55, this.difficulty.enemyAimTimeMin * 0.78);
+        }
+      } else {
+        s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.0, Math.min(1, dt * 10));
+        s.aimAmount = THREE.MathUtils.lerp(s.aimAmount, 1.0, Math.min(1, dt * 9));
+        const dx = target.head.x - s.position.x;
+        const dz = target.head.z - s.position.z;
+        s.facingYaw = lerpAngle(s.facingYaw, Math.atan2(-dx, -dz), Math.min(1, dt * 12));
+        b.aimTimer += dt;
+        const rem = b.aimDuration - b.aimTimer;
+        s.setGlintIntensity(rem > 0 && rem < 0.4 ? 1 - rem / 0.4 : 0);
+        if (b.aimTimer >= b.aimDuration) {
+          this._fireAIShot(s, b, target, player);
+          s.setGlintIntensity(0);
+          b.sapPeekToggle = false;
+          b.stateTimer = 0.85 + Math.random() * 0.9;
+        }
+      }
+      s.updatePose(dt, 0, false);
+      return;
+    }
+
+    // SAP_RETREAT: walk back underground through Enemy Sap into main Enemy Trench!
+    const exitZ = -14.85;
+    s.position.x = TUNNEL.X;
+    s.facingYaw = lerpAngle(s.facingYaw, 0, Math.min(1, dt * 10));
+    s.customFloorY = TRENCH.FLOOR_Y;
+    s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.5, Math.min(1, dt * 10));
+    s.setGlintIntensity(0);
+    const dz = exitZ - s.position.z;
+    if (Math.abs(dz) < 0.12) {
+      s.position.z = exitZ;
+      s.customFloorY = null;
+      if (this.enemySapOccupantId === s.id) this.enemySapOccupantId = null;
+      b.state = 'RELOCATE';
+      b.targetSlotIndex = this._pickNewSlot(s, player);
+      b.moveStage = 1;
+    } else {
+      s.position.z += Math.sign(dz) * Math.min(Math.abs(dz), moveSpeed * dt);
+    }
+    s.updatePose(dt, moveSpeed, true);
   }
 
   // Full 5-stage Over-The-Top state machine for Cpl. Davies

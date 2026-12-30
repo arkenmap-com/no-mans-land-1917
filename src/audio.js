@@ -923,4 +923,90 @@ export class SoundEngine {
       osc.stop(t + 0.45);
     });
   }
+
+  // Heavy Higgins LCVP landing craft steel bow ramp slamming down into Normandy surf!
+  playRampDrop() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Chain winch rattle + metallic slam
+    const slam = ctx.createOscillator();
+    slam.type = 'sawtooth';
+    slam.frequency.setValueAtTime(165, now);
+    slam.frequency.exponentialRampToValueAtTime(42, now + 0.34);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.68, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    slam.connect(sg);
+    sg.connect(this.masterGain);
+    slam.start(now);
+    slam.stop(now + 0.4);
+
+    // Metallic hull ring
+    const ring = ctx.createOscillator();
+    ring.type = 'triangle';
+    ring.frequency.setValueAtTime(420, now);
+    ring.frequency.exponentialRampToValueAtTime(210, now + 0.28);
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.28, now);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    ring.connect(rg);
+    rg.connect(this.masterGain);
+    ring.start(now);
+    ring.stop(now + 0.32);
+
+    // Ocean surf splash
+    const splash = ctx.createBufferSource();
+    splash.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1150, now + 0.14);
+    bp.frequency.exponentialRampToValueAtTime(340, now + 0.95);
+    bp.Q.value = 0.8;
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.001, now + 0.1);
+    nGain.gain.linearRampToValueAtTime(0.55, now + 0.18);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+    splash.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(this.masterGain);
+    splash.start(now + 0.1);
+    splash.stop(now + 1.05);
+  }
+
+  // Iconic WW2 MG-42 high-cadence ripping crack from the Normandy concrete bunkers!
+  playMg42Shot(gainScale = 0.65) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const v = Math.max(0.12, Math.min(1, gainScale));
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1850 + Math.random() * 250, now);
+    bp.Q.value = 1.1;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.42 * v, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.068);
+    noise.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.075);
+
+    const punch = ctx.createOscillator();
+    punch.type = 'square';
+    punch.frequency.setValueAtTime(190, now);
+    punch.frequency.exponentialRampToValueAtTime(65, now + 0.045);
+    const pg = ctx.createGain();
+    pg.gain.setValueAtTime(0.24 * v, now);
+    pg.gain.exponentialRampToValueAtTime(0.001, now + 0.052);
+    punch.connect(pg);
+    pg.connect(this.masterGain);
+    punch.start(now);
+    punch.stop(now + 0.06);
+  }
 }

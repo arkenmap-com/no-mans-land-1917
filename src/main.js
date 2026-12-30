@@ -9,6 +9,7 @@ import {
   MINES,
   PLAYER,
   TRENCH,
+  TUNNEL,
 } from './constants.js';
 import { createTextures } from './textures.js';
 import { AssetLibrary } from './assets.js';
@@ -21,6 +22,7 @@ import { Soldier } from './soldier.js';
 import { TrenchAIManager } from './ai.js';
 import { DefenseWaveManager } from './defense.js';
 import { CampaignManager } from './campaign.js';
+import { DdayManager } from './dday.js';
 import { ProximityMultiplayer } from './multiplayer.js';
 import { HUDController } from './hud.js';
 
@@ -71,6 +73,12 @@ function applyAtmosphereForMode(mode) {
     if (scene.fog) {
       scene.fog.color.setHex(0x8d958c);
       scene.fog.density = 0.015;
+    }
+  } else if (mode === 'dday') {
+    scene.background = new THREE.Color(0x8c9da8);
+    if (scene.fog) {
+      scene.fog.color.setHex(0x95a4ad);
+      scene.fog.density = 0.0072;
     }
   } else {
     scene.background = new THREE.Color(0x767c7f);
@@ -161,15 +169,27 @@ const raycaster = new THREE.Raycaster();
 let isMouseDown = false;
 
 function getActiveEnemyList() {
+  if (game.scenario === 'dday') return ddayManager.getLiveEnemies();
   return game.scenario === 'defense' ? defenseManager.getLiveEnemies() : enemies;
 }
 
 function getActiveAllSoldiers() {
+  if (game.scenario === 'dday') return ddayManager.getAllSoldiers();
   return game.scenario === 'defense' ? [allySoldier, ...defenseManager.getLiveEnemies()] : allSoldiers;
 }
 
+function getActiveSolidColliders() {
+  return game.scenario === 'dday' ? ddayManager.solidColliders : world.solidColliders;
+}
+
+function getActiveLandmines() {
+  return game.scenario === 'dday' ? ddayManager.landmines : world.landmines;
+}
+
 function detonateMine(mine, triggerOwner = 'mine') {
-  if (!mine || !world.disarmMineVisual(mine)) return;
+  const disarmed =
+    game.scenario === 'dday' ? ddayManager.disarmMineVisual(mine) : world.disarmMineVisual(mine);
+  if (!mine || !disarmed) return;
 
   const pos = mine.pos.clone();
   effects.spawnExplosionVisual(pos);
@@ -242,24 +262,29 @@ function handleGrenadeExplosion(pos, ownerId, ownerTeam, returned = false) {
   const volFactor = Math.max(0.28, 1 - distToPlayer / 45);
   sound.playExplosion(volFactor);
 
-  // Trigger any No Man's Land line mines inside the grenade's shockwave!
-  for (const m of world.landmines) {
+  // Trigger any line/beach mines inside the grenade's shockwave!
+  for (const m of getActiveLandmines()) {
     if (m.armed && m.triggeredTimer < 0 && m.pos.distanceTo(pos) <= GRENADE.EXPLOSION_RADIUS * 1.15) {
       m.triggeredTimer = 0.12 + Math.random() * 0.12;
       m.triggerOwner = ownerId;
     }
   }
 
-  // Blast apart nearby destructible sandbags, timber shields, steel plates & barbed wire!
-  const destroyedDefenses = world.damageDestructiblesInRadius(
-    pos,
-    GRENADE.EXPLOSION_RADIUS * 1.18,
-    195,
-    effects,
-    sound
-  );
-  if (destroyedDefenses > 0 && ownerId === 'player') {
-    hud.showCallout('Direct blast! Trench defenses breached!');
+  // On D-Day Omaha Beach, frag grenades can also blast open the concrete seawall concertina wire!
+  if (game.scenario === 'dday') {
+    ddayManager.checkGrenadeBreach(pos, GRENADE.EXPLOSION_RADIUS);
+  } else {
+    // Blast apart nearby destructible sandbags, timber shields, steel plates & barbed wire!
+    const destroyedDefenses = world.damageDestructiblesInRadius(
+      pos,
+      GRENADE.EXPLOSION_RADIUS * 1.18,
+      195,
+      effects,
+      sound
+    );
+    if (destroyedDefenses > 0 && ownerId === 'player') {
+      hud.showCallout('Direct blast! Trench defenses breached!');
+    }
   }
 
   // Screen shake scaled by distance
@@ -333,6 +358,8 @@ const aiManager = new TrenchAIManager(
     onDestructibleHit: (def, dmg, pt) => {
       world.damageDestructible(def, dmg, pt, effects, sound);
     },
+    advanceEnemySap: () => world.advanceEnemySap(effects),
+    isEnemySapOpen: () => world.expansion.enemyTunnelStage >= TUNNEL.SEGMENTS,
     getLandmines: () => world.landmines,
     onMineTripped: (mine) => {
       sound.playMineClick();
@@ -395,6 +422,42 @@ const defenseManager = new DefenseWaveManager(
       checkRoundOutcome();
     },
   }
+);
+
+const ddayManager = new DdayManager(
+  scene,
+  textures,
+  sound,
+  effects,
+  {
+    onCallout: (msg) => hud.showCallout(msg),
+    onDistantArtillery: () => {
+      if (game.mode === 'playing' && game.scenario === 'dday') {
+        sound.playDistantArtillery();
+      }
+    },
+    onPlayerKilled: (shooter, tag = '') => {
+      hud.addKillFeed(shooter.shortName, shooter.team, 'You', getPlayerTeam(), tag);
+      checkRoundOutcome();
+    },
+    onAIKill: (shooter, victim, isHeadshot, tag = '') => {
+      if (shooter.isFriendly && !victim.isFriendly) {
+        game.stats.allyKills += 1;
+      }
+      hud.addKillFeed(
+        shooter.shortName,
+        shooter.team,
+        victim.shortName,
+        victim.team,
+        tag || (isHeadshot ? 'HEADSHOT' : '')
+      );
+      checkRoundOutcome();
+    },
+    onVictory: () => {
+      checkRoundOutcome();
+    },
+  },
+  assets
 );
 
 const campaignManager = new CampaignManager(
@@ -537,6 +600,7 @@ function startMatch() {
 
   if (game.scenario === 'campaign') {
     player.dismountMg(false);
+    ddayManager.stop();
     world.setDefenseMode(false);
     defenseManager.disposePool();
     world.worldGroup.visible = false;
@@ -546,8 +610,8 @@ function startMatch() {
     enemy1.setHitboxesEnabled(false);
     enemy2.setHitboxesEnabled(false);
 
-    // Warm misty photorealistic dawn sky & PMREM lighting for Big Walk-inspired exploration
     applyAtmosphereForMode('campaign');
+    effects.setCustomFloorFn(null);
 
     campaignManager.start(game.factionId);
     effects.clearRoundObjects();
@@ -555,8 +619,43 @@ function startMatch() {
     weapons.resetForRound(game.classId, 'sapper');
     game.phase = 'live';
     game.phaseTimer = 0;
+  } else if (game.scenario === 'dday') {
+    player.dismountMg(false);
+    campaignManager.stop();
+    world.setDefenseMode(false);
+    defenseManager.disposePool();
+    world.worldGroup.visible = false;
+    allySoldier.root.visible = false;
+    enemy1.root.visible = false;
+    enemy2.root.visible = false;
+    enemy1.setHitboxesEnabled(false);
+    enemy2.setHitboxesEnabled(false);
+
+    applyAtmosphereForMode('dday');
+    effects.setCustomFloorFn((x, z) => ddayManager.getPlayerFloorY(x, z) + 0.06);
+    effects.clearRoundObjects();
+    ddayManager.start(getPlayerFaction(), DIFFICULTIES[game.difficultyKey]);
+    const isDefender = ddayManager.role === 'defender';
+    player.resetForDday(ddayManager.spawnPos, isDefender ? Math.PI : 0);
+    weapons.resetForRound(game.classId);
+    weapons.state.grenades = 3;
+    game.phase = 'countdown';
+    game.phaseTimer = isDefender ? 2.0 : 1.6;
+    game.whistleCooldown = 0;
+    game.smokingTimer = 0;
+
+    hud.showRoundBanner(
+      'JUNE 6, 1944 • NORMANDY',
+      isDefender ? 'DEFEND ATLANTIC WALL' : 'OMAHA BEACH LANDING',
+      isDefender
+        ? 'Hold Concrete Bunkers WN-62 against Allied landing forces hitting the beach!'
+        : 'Brace for ramp drop! Sprint past Czech Hedgehogs, blow seawall wire [E], and clear Bunkers WN-62!',
+      'neutral'
+    );
   } else {
     campaignManager.stop();
+    ddayManager.stop();
+    effects.setCustomFloorFn(null);
     world.worldGroup.visible = true;
     allySoldier.root.visible = true;
     applyAtmosphereForMode('combat');
@@ -646,6 +745,36 @@ function startRound() {
 function checkRoundOutcome() {
   if (game.phase !== 'live') return;
 
+  if (game.scenario === 'dday') {
+    if (!player.alive) {
+      game.phase = 'round_end';
+      game.phaseTimer = 3.2;
+      sound.playRoundHorn(false);
+      hud.showRoundBanner(
+        'OMAHA BEACH • JUNE 6, 1944',
+        'FALLEN ON THE BEACH',
+        ddayManager.role === 'attacker' ? 'Pinned down under Atlantic Wall fire' : 'Bunker WN-62 overrun',
+        'defeat'
+      );
+      return;
+    }
+    const obj = ddayManager.getObjectiveState(player.position);
+    if (obj.hostilesLeft === 0) {
+      game.phase = 'round_end';
+      game.phaseTimer = 3.8;
+      sound.playRoundHorn(true);
+      hud.showRoundBanner(
+        'JUNE 6, 1944 • SECTOR SECURED',
+        ddayManager.role === 'attacker' ? 'OMAHA BEACH CAPTURED!' : 'BEACHHEAD REPELLED!',
+        ddayManager.role === 'attacker'
+          ? 'Both Atlantic Wall Concrete Bunkers WN-62 cleared — Allied banner raised!'
+          : 'Allied landing assault broken on the Normandy shingle!',
+        'victory'
+      );
+    }
+    return;
+  }
+
   if (game.scenario === 'defense') {
     if (!player.alive) {
       game.phase = 'round_end';
@@ -708,6 +837,14 @@ function checkRoundOutcome() {
 }
 
 function advanceAfterRoundEnd() {
+  if (game.scenario === 'dday') {
+    game.mode = 'ended';
+    hud.hideRoundBanner();
+    exitPointerLockSafe();
+    hud.showDdaySummary(player.alive, ddayManager.role, game.stats, getPlayerFaction());
+    return;
+  }
+
   if (game.scenario === 'defense') {
     if (!player.alive) {
       game.mode = 'ended';
@@ -760,6 +897,11 @@ function firePlayerWeapon() {
 
   // Handle Entrenching Shovel dig swing!
   if (fired.isShovel) {
+    if (game.scenario === 'dday') {
+      const sp = player.position.clone().add(new THREE.Vector3(0, 0.25, 0));
+      effects.spawnImpact(sp, new THREE.Vector3(0, 1, 0), 'dirt');
+      return;
+    }
     const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     const res = world.performShovelDig(player.position, lookDir, effects);
     player.addExplosionShake(0.14);
@@ -811,8 +953,8 @@ function firePlayerWeapon() {
   raycaster.set(origin, dir);
   raycaster.far = 90;
 
-  // 1. Check solid world geometry first so bullets never pass through sandbags
-  const worldHits = raycaster.intersectObjects(world.solidColliders, false);
+  // 1. Check solid world geometry first so bullets never pass through sandbags, hedgehogs, or concrete bunkers
+  const worldHits = raycaster.intersectObjects(getActiveSolidColliders(), false);
   let closestDist = worldHits.length > 0 ? worldHits[0].distance : 90;
   let worldHit = worldHits.length > 0 ? worldHits[0] : null;
 
@@ -911,6 +1053,17 @@ function handleInteract() {
     return;
   }
 
+  // 1A. On D-Day Omaha Beach: [E] plants & detonates a Bangalore Torpedo on seawall concertina wire!
+  if (game.scenario === 'dday') {
+    const nearWire = ddayManager.getNearbyBreachWire(player.position);
+    if (nearWire) {
+      ddayManager.breachWire(nearWire, true);
+      player.addExplosionShake(0.85);
+      return;
+    }
+    return;
+  }
+
   // 1B. In MG Wave Defense: dismount currently manned MG, OR hop onto a nearby mounted MG gun platform!
   if (game.scenario === 'defense') {
     if (player.mountedMg) {
@@ -976,6 +1129,10 @@ function blowTrenchWhistle() {
 
   game.whistleCooldown = 9.0;
   sound.playTrenchWhistle();
+  if (game.scenario === 'dday') {
+    ddayManager.rallySquad();
+    return;
+  }
   const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   const lookX = THREE.MathUtils.clamp(player.position.x + lookDir.x * 26, -7.5, 7.5);
   aiManager.triggerAllyWhistle(lookX);
@@ -1298,12 +1455,19 @@ document.querySelectorAll('.diff-btn').forEach((btn) => {
 });
 
 function selectScenario(mode) {
-  game.scenario = mode === 'defense' ? 'defense' : mode === 'campaign' ? 'campaign' : 'duel';
+  game.scenario =
+    mode === 'defense'
+      ? 'defense'
+      : mode === 'campaign'
+        ? 'campaign'
+        : mode === 'dday'
+          ? 'dday'
+          : 'duel';
   document.querySelectorAll('.mode-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === game.scenario);
   });
   const classGrp = document.getElementById('menu-class-group');
-  if (classGrp) classGrp.classList.toggle('hidden', game.scenario !== 'duel');
+  if (classGrp) classGrp.classList.toggle('hidden', game.scenario !== 'duel' && game.scenario !== 'dday');
   const startBtn = document.getElementById('btn-start');
   if (startBtn) {
     startBtn.textContent =
@@ -1311,7 +1475,11 @@ function selectScenario(mode) {
         ? 'BEGIN WALKING PATROL'
         : game.scenario === 'defense'
           ? 'MAN THE HEAVY MG'
-          : 'ENTER THE TRENCH';
+          : game.scenario === 'dday'
+            ? game.factionId === 'german'
+              ? 'DEFEND ATLANTIC WALL'
+              : 'STORM OMAHA BEACH'
+            : 'ENTER THE TRENCH';
   }
   const hint = document.getElementById('menu-mode-hint');
   if (hint) {
@@ -1320,7 +1488,9 @@ function selectScenario(mode) {
         ? 'Big Walk–inspired exploration • Spatial proximity chat, slow mine defusal & WW1 trinkets!'
         : game.scenario === 'defense'
           ? `Hold your trench with a mounted ${getPlayerFaction().hmgName} against 5 enemy assault waves!`
-          : '2v2 Best-of-5 trench skirmish • Rifles, SMG, Shovel & Over The Top';
+          : game.scenario === 'dday'
+            ? 'WW2 Normandy Beach Landing • Higgins LCVP boats, Czech Hedgehogs, Bangalore seawall breach & Concrete Bunkers!'
+            : '2v2 Best-of-5 trench skirmish • Rifles, SMG, Dual Sap Tunnels & Over The Top';
   }
   const briefHead = document.getElementById('dod-brief-head');
   const briefCopy = document.getElementById('dod-brief-copy');
@@ -1333,10 +1503,16 @@ function selectScenario(mode) {
       briefHead.textContent = 'MG WAVE DEFENSE • HOLD THE LINE';
       briefCopy.innerHTML =
         `Man elevated tripod-mounted <b>${getPlayerFaction().hmgName}</b> emplacements across 5 escalating Over-The-Top waves. Manage water-jacket heat, use <b>E</b> to toss incoming grenades back out or dismount when breachers vault your sandbags, and hold the line with your trenchmate.`;
+    } else if (game.scenario === 'dday') {
+      briefHead.textContent = 'JUNE 6, 1944 • OMAHA BEACH (DOG GREEN)';
+      briefCopy.innerHTML =
+        game.factionId === 'german'
+          ? 'Hold Concrete Bunker <b>WN-62 East</b> overlooking Omaha Beach as Allied landing craft drop their steel ramps into the surf. Engage assault troops weaving between Czech Hedgehogs and hold the Normandy bluffs!'
+          : 'Drop off a <b>Higgins LCVP landing craft</b> into the Normandy surf alongside 3 Allied squadmates. Dash between <b>steel Czech Hedgehogs</b> and craters under ripping <b>bunker MG-42 fire</b>, blow the concrete seawall wire with a <b>Bangalore Torpedo (E)</b>, and storm both walk-in <b>Atlantic Wall Concrete Bunkers</b>!';
     } else {
       briefHead.textContent = 'SECTOR 4B • 2v2 TRENCH WARFARE';
       briefCopy.innerHTML =
-        'Hold your forward trench alongside <b>Cpl. Davies</b> against two entrenched marksmen across 26 meters of shell craters, barbed wire, and <b>line mines</b>. Choose the pinpoint <b>Rifleman</b> or wild full-auto <b>SMG Assault</b>, blow your whistle (<b>V</b>) to send your mate <b>Over The Top</b>, dig your trench &amp; forward sap (<b>3</b>), or throw enemy grenades back out (<b>E</b>).';
+        'Hold your forward trench alongside <b>Cpl. Davies</b> against two entrenched marksmen across 26 meters of shell craters, barbed wire, and <b>line mines</b>. <b>Both sides</b> can excavate flat <b>Forward Sap tunnels</b> emerging just a few feet apart in No Man\'s Land — dig yours with <b>[3]</b>, rally Over The Top (<b>V</b>), or toss grenades out (<b>E</b>).';
     }
   }
 }
@@ -1399,6 +1575,8 @@ function returnToMainMenu() {
   game.holdingInteract = false;
   player.dismountMg(false);
   campaignManager.stop();
+  ddayManager.stop();
+  effects.setCustomFloorFn(null);
   world.worldGroup.visible = true;
   world.setDefenseMode(false);
   applyAtmosphereForMode('combat');
@@ -1477,10 +1655,10 @@ function animate(now) {
   lastTime = now;
   elapsed += dt;
 
-  // Ambient world updates (skip combat artillery shellfire during peaceful Campaign exploration!)
-  if (game.scenario !== 'campaign' || game.mode === 'menu' || game.mode === 'ended') {
+  // Ambient world updates (only in WW1 combat modes or title screen)
+  if ((game.scenario !== 'campaign' && game.scenario !== 'dday') || game.mode === 'menu' || game.mode === 'ended') {
     world.update(dt, elapsed, () => {
-      if (game.mode === 'playing' && game.scenario !== 'campaign') {
+      if (game.mode === 'playing' && game.scenario !== 'campaign' && game.scenario !== 'dday') {
         sound.playDistantArtillery();
       }
     });
@@ -1558,6 +1736,92 @@ function animate(now) {
       scenario: 'campaign',
       defenseInfo: null,
       campaignInfo,
+    });
+
+    renderScene();
+    return;
+  }
+
+  // =========================================================
+  // WW2 D-DAY BEACH LANDING LOOP (OMAHA BEACH, JUNE 6, 1944!)
+  // =========================================================
+  if (game.scenario === 'dday') {
+    if (game.whistleCooldown > 0) game.whistleCooldown = Math.max(0, game.whistleCooldown - dt);
+
+    if (game.phase === 'countdown') {
+      game.phaseTimer -= dt;
+      if (game.phaseTimer <= 0) {
+        game.phase = 'live';
+        hud.hideRoundBanner();
+      }
+    } else if (game.phase === 'round_end') {
+      game.phaseTimer -= dt;
+      if (game.phaseTimer <= 0) {
+        advanceAfterRoundEnd();
+      }
+    }
+
+    const isLive = game.phase === 'live';
+    if (isLive && isMouseDown && player.alive && weapons.getSpec().automatic) {
+      firePlayerWeapon();
+    }
+
+    // Tick beach Teller mines!
+    for (const m of ddayManager.landmines) {
+      if (!m.armed) continue;
+      if (player.alive && m.triggeredTimer < 0) {
+        const mDist = Math.hypot(player.position.x - m.pos.x, player.position.z - m.pos.z);
+        if (mDist < MINES.TRIGGER_RADIUS && Math.abs(player.feetY - m.pos.y) < 0.75) {
+          sound.playMineClick();
+          m.triggeredTimer = 0.34;
+          m.triggerOwner = 'mine';
+          hud.showCallout('CLICK! Beach Teller mine tripped — MOVE!');
+        }
+      }
+      if (m.triggeredTimer >= 0) {
+        m.triggeredTimer -= dt;
+        if (m.triggeredTimer <= 0) detonateMine(m, m.triggerOwner || 'mine');
+      }
+    }
+
+    const moveFactor = player.update(dt, weapons, null, elapsed, null, null, ddayManager);
+    weapons.update(dt, moveFactor, player.alive, player.proneAmount, null, null);
+    ddayManager.update(dt, elapsed, player, isLive);
+    effects.update(dt);
+
+    const nearWire = ddayManager.getNearbyBreachWire(player.position);
+    const interactPrompt =
+      player.alive && nearWire
+        ? { text: '[E] PLANT & DETONATE BANGALORE TORPEDO (BREACH SEAWALL WIRE!)', style: 'urgent' }
+        : null;
+    const objState = ddayManager.getObjectiveState(player.position);
+
+    hud.update(dt, {
+      player,
+      weapons,
+      ally: allySoldier,
+      enemies,
+      allyStatus: 'ASSAULTING OMAHA',
+      alliesScore: 0,
+      centralScore: 0,
+      roundNumber: 1,
+      grenadeDanger: false,
+      throwableGrenade: null,
+      interactPrompt,
+      whistleCooldown: game.whistleCooldown,
+      allyOverTheTop: false,
+      trenchExpandedM: 0,
+      faction: getPlayerFaction(),
+      smokingTimer: 0,
+      smokingDuration: 10,
+      scenario: 'dday',
+      defenseInfo: null,
+      campaignInfo: null,
+      ddayInfo: {
+        ...objState,
+        kills: game.stats.playerKills + game.stats.allyKills,
+        rampOpen: ddayManager.rampState === 'open',
+      },
     });
 
     renderScene();

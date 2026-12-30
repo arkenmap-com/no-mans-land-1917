@@ -153,6 +153,18 @@ export class PlayerController {
     this._syncCamera(0, 0);
   }
 
+  resetForDday(spawnPos, startYaw = 0) {
+    this.resetForRound(spawnPos.x);
+    this.position.copy(spawnPos);
+    this.currentFloorY = spawnPos.y;
+    this.feetY = spawnPos.y;
+    this.yaw = startYaw;
+    this.pitch = startYaw === 0 ? 0.04 : -0.14;
+    this.inCover = true;
+    this.onFiringStep = false;
+    this._syncCamera(0, 0);
+  }
+
   onMouseMove(dx, dy, adsAmount) {
     if (!this.alive) return;
     // Lower sensitivity while aiming down iron sights for precision marksmanship
@@ -265,7 +277,7 @@ export class PlayerController {
     this.suppression = 0;
   }
 
-  update(dt, weaponSystem, allySoldier, elapsed, world, campaign = null) {
+  update(dt, weaponSystem, allySoldier, elapsed, world, campaign = null, dday = null) {
     // Decay visual effects
     this.suppression = Math.max(0, this.suppression - dt * 0.52);
     this.damageFlash = Math.max(0, this.damageFlash - dt * 1.45);
@@ -364,6 +376,7 @@ export class PlayerController {
       // Standing inside barbed wire slows you slightly (jump over with Space or crawl prone under with Z/X!)
       const nearWire =
         !campaign &&
+        !dday &&
         this.inNoMansLand &&
         this.isGrounded &&
         this.proneAmount < 0.5 &&
@@ -378,8 +391,20 @@ export class PlayerController {
       speedFactor = speed / PLAYER.WALK_SPEED;
     }
 
-    // Softly keep player from overlapping directly into companions
-    if (campaign && campaign.companions) {
+    // Softly keep player from overlapping directly into companions / D-Day squadmates
+    if (dday && dday.allies) {
+      for (const s of dday.allies) {
+        if (!s.alive) continue;
+        const dx = this.position.x - s.position.x;
+        const dz = this.position.z - s.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.8 && dist > 0.001) {
+          const push = (0.8 - dist) * 0.6;
+          this.position.x += (dx / dist) * push;
+          this.position.z += (dz / dist) * push;
+        }
+      }
+    } else if (campaign && campaign.companions) {
       for (const comp of campaign.companions) {
         const s = comp.soldier;
         const dx = this.position.x - s.position.x;
@@ -403,8 +428,10 @@ export class PlayerController {
       }
     }
 
-    // Clamp player across Campaign Open Valley OR Trench Warfare sectors!
-    if (campaign) {
+    // Clamp player across D-Day Beach OR Campaign Open Valley OR Trench Warfare sectors!
+    if (dday) {
+      dday.clampPlayerPosition(this.position, PLAYER.RADIUS);
+    } else if (campaign) {
       campaign.clampPlayerPosition(this.position, PLAYER.RADIUS);
     } else if (world && world.clampAlliedPosition) {
       world.clampAlliedPosition(this.position, PLAYER.RADIUS, this);
@@ -418,11 +445,13 @@ export class PlayerController {
     }
 
     // True world floor height & real vertical jump / fall physics!
-    const groundY = campaign
-      ? campaign.getPlayerFloorY(this.position.x, this.position.z)
-      : world && world.getPlayerFloorY
-        ? world.getPlayerFloorY(this.position.x, this.position.z, this.inTunnel)
-        : TRENCH.FLOOR_Y;
+    const groundY = dday
+      ? dday.getPlayerFloorY(this.position.x, this.position.z)
+      : campaign
+        ? campaign.getPlayerFloorY(this.position.x, this.position.z)
+        : world && world.getPlayerFloorY
+          ? world.getPlayerFloorY(this.position.x, this.position.z, this.inTunnel)
+          : TRENCH.FLOOR_Y;
 
     if (this.isGrounded) {
       if (groundY < this.feetY - 0.36) {
@@ -459,10 +488,10 @@ export class PlayerController {
     this.position.y = this.feetY;
 
     // Zone & cover detection
-    if (campaign) {
+    if (campaign || dday) {
       this.underSapRoof = false;
       this.inTunnel = false;
-      this.inNoMansLand = false;
+      this.inNoMansLand = Boolean(dday);
       this.inEnemyTrench = false;
       this.onFiringStep = false;
       this.inCraterCover = false;
@@ -476,7 +505,9 @@ export class PlayerController {
       this.position.z > TRENCH.ENEMY_PARAPET_Z + 0.15;
     this.inEnemyTrench = !this.inTunnel && this.position.z <= TRENCH.ENEMY_PARAPET_Z + 0.15;
     this.onFiringStep =
-      (inSapFoxhole && this.position.z < 0.78) ||
+      (inSapFoxhole &&
+        ((this.position.z > 0 && this.position.z < TUNNEL.END_Z + 0.9) ||
+          (this.position.z < 0 && this.position.z > -TUNNEL.END_Z - 0.9))) ||
       (!this.inTunnel &&
         !this.inNoMansLand &&
         Math.abs(this.position.x - TUNNEL.X) >= TUNNEL.HALF_W &&

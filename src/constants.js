@@ -32,13 +32,14 @@ export const TRENCH = {
 
 export const TUNNEL = {
   X: 1.6,
-  HALF_W: 0.78,                // Spacious braced sap entrance between slot 0.0 & +3.2
+  HALF_W: 0.78,                // Spacious braced sap entrance between slot 0.0 & +3.2 on BOTH trenches
   FLOOR_Y: -1.65,              // 100% FLAT at exact trench floor height (zero ramps!)
   CEILING_Y: 0.16,             // Clean 1.81m flat timber headroom under mounded earth ridge
-  START_Z: 13.0,               // Home trench sap mouth
-  END_Z: 0.0,                  // Opens into mid-No Man's Land sap foxhole crater
-  SEGMENTS: 5,                 // 5 segments × 2.6m = 13.0m to forward crater listening post
-  SCOOPS_PER_SEGMENT: 3,       // 15 steady shovel scoops to reach mid-No Man's Land
+  START_Z: 13.0,               // Home trench sap mouth (+13.0); Enemy trench sap mouth (-13.0)
+  END_Z: 1.35,                 // Home sap opens at +1.35, Enemy sap opens at -1.35 (~6.5 ft apart!)
+  ROOF_END_Z: 3.35,            // Covered underground roof stops at ±3.35 -> open-sky mid-field sap foxholes
+  SEGMENTS: 5,                 // 5 segments × 2.33m = 11.65m to forward mid-field sap foxhole
+  SCOOPS_PER_SEGMENT: 3,       // 15 steady shovel scoops to break out into mid-No Man's Land
 };
 
 export const PLAYER = {

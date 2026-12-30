@@ -13,6 +13,7 @@ export class EffectsManager {
     this.helmets = [];
     this.grenades = [];
     this.smokePuffs = [];
+    this.customFloorFn = null;
 
     // Reusable geometries & materials
     this.particleGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
@@ -409,8 +410,15 @@ export class EffectsManager {
     return closest ? { grenade: closest, dist: closestDist } : null;
   }
 
+  setCustomFloorFn(fn) {
+    this.customFloorFn = fn || null;
+  }
+
   // Helper floor height for grenades & debris anywhere in the battlefield
   getSurfaceFloorY(x, z) {
+    if (this.customFloorFn) {
+      return this.customFloorFn(x, z);
+    }
     // Allied trench (supports expanded wings ±12.4 and rear alcoves up to 17.85!)
     if (z >= 12.95 && z <= 17.9 && Math.abs(x) <= TRENCH.EXPANDED_HALF_WIDTH + 0.1) {
       if (z <= 14.15 && Math.abs(x - TUNNEL.X) >= TUNNEL.HALF_W) return TRENCH.STEP_Y + 0.06;

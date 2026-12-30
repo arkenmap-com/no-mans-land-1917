@@ -790,5 +790,41 @@ export function createTextures() {
     textures.checkeredGrip = tex;
   }
 
+  // 17. Normandy Beach Sand & Surf-Rippled Shingle Texture (D-Day Map!)
+  {
+    const c = makeCanvas(512, 512);
+    const ctx = c.getContext('2d');
+    const rand = mulberry32(19440606);
+    ctx.fillStyle = '#c4ae86';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle wind-swept horizontal tide ripples
+    for (let y = 0; y < 512; y += 6) {
+      ctx.fillStyle = y % 12 === 0 ? 'rgba(155, 134, 98, 0.24)' : 'rgba(225, 206, 168, 0.18)';
+      ctx.fillRect(0, y, 512, 3);
+    }
+    // Fine sand grains, sea-pebbles, and dark damp patches
+    for (let i = 0; i < 4200; i++) {
+      const x = rand() * 512;
+      const y = rand() * 512;
+      const r = 0.8 + rand() * 2.4;
+      const pick = rand();
+      ctx.fillStyle =
+        pick < 0.4
+          ? 'rgba(122, 104, 76, 0.32)'
+          : pick < 0.8
+            ? 'rgba(224, 206, 170, 0.28)'
+            : 'rgba(84, 76, 66, 0.35)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(16, 18);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    textures.beachSand = tex;
+  }
+
   return textures;
 }
