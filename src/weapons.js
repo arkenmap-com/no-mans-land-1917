@@ -2,17 +2,18 @@ import * as THREE from 'three';
 import { CLASSES, FACTIONS, WEAPONS } from './constants.js';
 
 export class WeaponSystem {
-  constructor(camera, sound, effects, textures = null) {
+  constructor(camera, sound, effects, textures = null, assets = null) {
     this.camera = camera;
     this.sound = sound;
     this.effects = effects;
     this.textures = textures;
+    this.assets = assets;
 
     // Root viewmodel group attached to camera
     this.root = new THREE.Group();
     this.camera.add(this.root);
 
-    // Build detailed WW1 3D viewmodels
+    // Build detailed WW1 3D viewmodels (procedural fallbacks upgraded seamlessly to real CC0/CC-BY 3D models!)
     this.models = {};
     this.rifleParts = {};
     this.revolverParts = {};
@@ -61,6 +62,7 @@ export class WeaponSystem {
       boltDuration: 0.68,
       boltCasingEjected: false,
       smgBoltKick: 0,
+      pistolSlideKick: 0,
       reloading: false,
       reloadTimer: 0,
       reloadDuration: 0,
@@ -74,6 +76,170 @@ export class WeaponSystem {
     this.bobPhase = 0;
     this.swayTime = 0;
     this._setVisibleWeapon('rifle');
+
+    if (this.assets) {
+      this.assets.onModelsReady((lib) => this._attachLoadedWeapons(lib));
+    }
+  }
+
+  _syncFactionSidearm() {
+    if (!this.revolverParts.usGltf && !this.revolverParts.germanGltf) return;
+    const isGerman = this.state.factionId === 'german';
+    if (this.revolverParts.usGltf) this.revolverParts.usGltf.visible = !isGerman;
+    if (this.revolverParts.germanGltf) this.revolverParts.germanGltf.visible = isGerman;
+    // Align sculpted right hand cleanly to the active sidearm grip
+    if (this.revolverParts.rightHand) {
+      if (isGerman && this.revolverParts.germanGltf) {
+        this.revolverParts.rightHand.position.set(0, -0.022, 0.024);
+      } else {
+        this.revolverParts.rightHand.position.set(0, -0.028, 0.032);
+      }
+    }
+  }
+
+  _tuneLoadedWeaponMaterials(root, opts = {}) {
+    root.traverse((obj) => {
+      if (!obj.isMesh) return;
+      obj.castShadow = false; // Avoid close-up self-shadow artifacts on camera-attached viewmodels
+      obj.receiveShadow = false;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m || !m.isMeshStandardMaterial) continue;
+        // Direct-lit PBR balance (without HDRI envMap, metalness=1.0 goes too dark in trench shadows)
+        if (m.metalness > 0.58) m.metalness = 0.54;
+        if (m.roughness < 0.28) m.roughness = 0.32;
+        if (opts.tint !== undefined) m.color.multiply(new THREE.Color(opts.tint));
+        if (opts.bumpMap && !m.normalMap && !m.bumpMap) {
+          m.bumpMap = opts.bumpMap;
+          m.bumpScale = opts.bumpScale ?? 0.008;
+        }
+        if (opts.minRoughness !== undefined && m.roughness < opts.minRoughness) {
+          m.roughness = opts.minRoughness;
+        }
+        if (opts.maxMetalness !== undefined && m.metalness > opts.maxMetalness) {
+          m.metalness = opts.maxMetalness;
+        }
+        m.needsUpdate = true;
+      }
+    });
+  }
+
+  _attachLoadedWeapons(lib) {
+    // 1. REAL POLY HAVEN CC0 BOLT-ACTION RIFLE (with real rigged 2-piece 3D bolt cycling in the receiver!)
+    const rifleGltf = lib.cloneRawModel('boltRifle');
+    if (rifleGltf) {
+      const gltfBolts = [];
+      rifleGltf.traverse((obj) => {
+        const n = (obj.name || '').toLowerCase();
+        if (n.includes('scope') || n.includes('bullet')) {
+          obj.visible = false;
+          return;
+        }
+        if (n.includes('bolt_a') || n.includes('bolt_b')) {
+          obj.userData.origX = obj.position.x;
+          gltfBolts.push(obj);
+        }
+      });
+      this._tuneLoadedWeaponMaterials(rifleGltf);
+      // Original GLTF faces +X, top +Y, bolt handle +Z -> Ry(+PI/2) faces -Z with bolt handle cleanly on +X!
+      rifleGltf.rotation.y = Math.PI / 2;
+      rifleGltf.scale.setScalar(0.94);
+      rifleGltf.position.set(0, 0.0226, -0.22); // Iron sights aligned at local y = 0.092 (exact ADS center!)
+      this.models.rifle.add(rifleGltf);
+      if (this.rifleParts.procGroup) this.rifleParts.procGroup.visible = false;
+      this.rifleParts.gltfRoot = rifleGltf;
+      this.rifleParts.gltfBolts = gltfBolts;
+      if (this.rifleParts.leftHand) {
+        this.rifleParts.leftHand.position.set(-0.002, 0.014, -0.36);
+      }
+      if (this.rifleParts.leftArm) {
+        this.rifleParts.leftArm.position.set(-0.090, -0.084, -0.18);
+      }
+    }
+
+    // 2A. REAL 2.2k-TRI REVOLVER (U.S. Colt M1917 .45 — with real rotating 6-shot cylinder & 6 individual bullets!)
+    const revGltf = lib.cloneRawModel('revolver');
+    if (revGltf) {
+      this._tuneLoadedWeaponMaterials(revGltf, {
+        bumpMap: this.textures?.gunmetalBump || null,
+        bumpScale: 0.005,
+        minRoughness: 0.36,
+        maxMetalness: 0.56,
+      });
+      // Re-pivot Revolving_Cylinder & Bullets around their exact cylinder centerline (0, 3.40, -4.74) in Revovler_Magnum space!
+      const cylNode = revGltf.getObjectByName('Revolving_Cylinder');
+      const bulletsNode = revGltf.getObjectByName('Bullets');
+      let usCylinderPivot = null;
+      if (cylNode && cylNode.parent) {
+        const parent = cylNode.parent;
+        usCylinderPivot = new THREE.Group();
+        usCylinderPivot.position.set(0, 3.40, -4.74);
+        parent.add(usCylinderPivot);
+        cylNode.position.set(0, -3.40, 4.74);
+        usCylinderPivot.add(cylNode);
+        if (bulletsNode) {
+          bulletsNode.position.set(0, -3.40, 4.74);
+          usCylinderPivot.add(bulletsNode);
+        }
+      }
+      // Model already faces -Z, up +Y, right +X!
+      revGltf.scale.setScalar(1.12);
+      revGltf.position.set(0, -0.007, -0.11); // Iron sights aligned at local y = 0.088!
+      this.models.revolver.add(revGltf);
+      this.revolverParts.usGltf = revGltf;
+      this.revolverParts.usCylinderPivot = usCylinderPivot;
+    }
+
+    // 2B. REAL POLY HAVEN CC0 SERVICE PISTOL (German Empire Luger P08 / Officer Sidearm — with real reciprocating slide!)
+    const pistolGltf = lib.cloneRawModel('servicePistol');
+    if (pistolGltf) {
+      let germanSlide = null;
+      pistolGltf.traverse((obj) => {
+        const n = (obj.name || '').toLowerCase();
+        if (n.endsWith('_b') || n.includes('magazine') || n.includes('bullet')) {
+          obj.visible = false;
+          return;
+        }
+        if (n.includes('slide_a')) {
+          obj.userData.origX = obj.position.x;
+          germanSlide = obj;
+        }
+      });
+      this._tuneLoadedWeaponMaterials(pistolGltf);
+      pistolGltf.rotation.y = Math.PI / 2;
+      pistolGltf.scale.setScalar(1.22);
+      pistolGltf.position.set(0, -0.0078, -0.04); // Iron sights aligned at local y = 0.088!
+      this.models.revolver.add(pistolGltf);
+      this.revolverParts.germanGltf = pistolGltf;
+      this.revolverParts.germanSlide = germanSlide;
+    }
+
+    if ((revGltf || pistolGltf) && this.revolverParts.procGroup) {
+      this.revolverParts.procGroup.visible = false;
+      this._syncFactionSidearm();
+    }
+
+    // 3. REAL QUATERNIUS CC0 PERFORATED-SHROUD TRENCH SMG!
+    const smgGltf = lib.cloneRawModel('trenchSmg');
+    if (smgGltf) {
+      this._tuneLoadedWeaponMaterials(smgGltf, {
+        tint: 0xcbc0ae, // Weathered 1917 trench patina
+        bumpMap: this.textures?.gunmetalBump || null,
+        bumpScale: 0.007,
+        minRoughness: 0.52,
+        maxMetalness: 0.36,
+      });
+      // Original GLB faces +Z -> Ry(PI) points perforated barrel straight along -Z!
+      smgGltf.rotation.y = Math.PI;
+      smgGltf.scale.setScalar(0.64);
+      smgGltf.position.set(0, -0.088, -0.12); // Top sight line right at local y = 0.088, full perforated shroud in view!
+      this.models.smg.add(smgGltf);
+      if (this.smgParts.procGroup) this.smgParts.procGroup.visible = false;
+      this.smgParts.gltfRoot = smgGltf;
+      if (this.smgParts.leftHand) {
+        this.smgParts.leftHand.position.set(-0.002, -0.022, -0.26);
+      }
+    }
   }
 
   setFaction(factionId) {
@@ -82,6 +248,7 @@ export class WeaponSystem {
     for (const mat of this.sleeveMaterials) {
       mat.color.setHex(f.sleeveColor);
     }
+    this._syncFactionSidearm();
   }
 
   getDisplayWeaponName() {
@@ -588,21 +755,26 @@ export class WeaponSystem {
     cockingPin.position.z = 0.082;
     boltPivot.add(cockingPin);
 
-    // Swept bolt handle stem + turned steel bolt ball knob
-    const boltStem1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0052, 0.032, 8), polishedSteelMat);
-    boltStem1.rotation.z = Math.PI / 2 + 0.18;
-    boltStem1.position.set(0.021, -0.003, 0.026);
+    // Swept bolt handle stem + turned steel bolt ball knob (connected cleanly via unit-vector alignment!)
+    const boltStem1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0052, 0.030, 8), polishedSteelMat);
+    boltStem1.rotation.z = Math.PI / 2 - 0.16;
+    boltStem1.position.set(0.022, -0.002, 0.026);
     boltPivot.add(boltStem1);
 
-    const boltStem2 = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.0042, 0.026, 8), polishedSteelMat);
-    boltStem2.rotation.z = Math.PI / 2 + 0.72;
-    boltStem2.position.set(0.041, -0.014, 0.028);
+    const boltStem2 = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.0044, 0.024, 8), polishedSteelMat);
+    boltStem2.rotation.z = Math.PI / 2 - 0.92;
+    boltStem2.position.set(0.042, -0.013, 0.026);
     boltPivot.add(boltStem2);
 
     const boltKnob = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 10, 10), polishedSteelMat);
-    boltKnob.position.set(0.052, -0.024, 0.029);
+    boltKnob.position.set(0.050, -0.023, 0.026);
     boltPivot.add(boltKnob);
     g.add(boltPivot);
+
+    // Group procedural fallback meshes separately so real Poly Haven CC0 rifle replaces them cleanly
+    const procGroup = new THREE.Group();
+    while (g.children.length) procGroup.add(g.children[0]);
+    g.add(procGroup);
 
     // === 6. SCULPTED LEATHER-GLOVED LEFT HAND & WOOL TUNIC SLEEVE ===
     const leftHand = this._buildGlovedHand(handMat, cuffMat, 'forend');
@@ -622,7 +794,7 @@ export class WeaponSystem {
     ejectAnchor.position.set(0.034, 0.066, -0.035);
     g.add(ejectAnchor);
 
-    this.rifleParts = { boltPivot, muzzleAnchor, ejectAnchor, leftHand };
+    this.rifleParts = { procGroup, boltPivot, muzzleAnchor, ejectAnchor, leftHand, leftArm, gltfBolts: [] };
     this.models.rifle = g;
     this.root.add(g);
   }
@@ -808,6 +980,11 @@ export class WeaponSystem {
     frontTip.position.set(0, 0.086, -0.278);
     g.add(frontTip);
 
+    // Group procedural revolver meshes separately so real GLB Revolver / Poly Haven Service Pistol replaces them
+    const procGroup = new THREE.Group();
+    while (g.children.length) procGroup.add(g.children[0]);
+    g.add(procGroup);
+
     // === 7. SCULPTED LEATHER-GLOVED RIGHT HAND & WOOL SLEEVE ===
     const rightHand = this._buildGlovedHand(handMat, cuffMat, 'revolver');
     rightHand.position.set(0, -0.024, 0.036);
@@ -822,7 +999,7 @@ export class WeaponSystem {
     muzzleAnchor.position.set(0, 0.055, -0.31);
     g.add(muzzleAnchor);
 
-    this.revolverParts = { cylinder, hammer, muzzleAnchor };
+    this.revolverParts = { procGroup, cylinder, hammer, muzzleAnchor, rightHand };
     this.models.revolver = g;
     this.root.add(g);
   }
@@ -1036,6 +1213,11 @@ export class WeaponSystem {
     frontTip.position.set(0, 0.088, -0.505);
     g.add(frontTip);
 
+    // Group procedural SMG meshes separately so real Quaternius CC0 Trench SMG GLB replaces them cleanly
+    const procGroup = new THREE.Group();
+    while (g.children.length) procGroup.add(g.children[0]);
+    g.add(procGroup);
+
     // === 6. SCULPTED LEATHER-GLOVED LEFT HAND & WOOL SLEEVE ===
     const leftHand = this._buildGlovedHand(handMat, cuffMat, 'forend');
     leftHand.position.set(-0.004, -0.004, -0.22);
@@ -1054,7 +1236,7 @@ export class WeaponSystem {
     ejectAnchor.position.set(0.036, 0.062, -0.175);
     g.add(ejectAnchor);
 
-    this.smgParts = { boltKnob, muzzleAnchor, ejectAnchor };
+    this.smgParts = { procGroup, boltKnob, muzzleAnchor, ejectAnchor, leftHand };
     this.models.smg = g;
     this.root.add(g);
   }
@@ -1748,6 +1930,10 @@ export class WeaponSystem {
       this.revolverParts.muzzleAnchor.getWorldPosition(muzzleWorld);
       this.effects.spawnMuzzleFlash(muzzleWorld, 0.72);
       this.revolverParts.cylinder.rotation.z += Math.PI / 3;
+      if (this.revolverParts.usCylinderPivot) {
+        this.revolverParts.usCylinderPivot.rotation.y += Math.PI / 3;
+      }
+      this.state.pistolSlideKick = 1.0;
     }
 
     // Apply current bloom BEFORE incrementing so first shot is base spread, follow-up burst blooms wildly!
@@ -1865,6 +2051,13 @@ export class WeaponSystem {
     } else {
       this.smgParts.boltKnob.position.z = -0.08;
     }
+    if (this.state.pistolSlideKick > 0) {
+      this.state.pistolSlideKick = Math.max(0, this.state.pistolSlideKick - dt * 14);
+    }
+    if (this.revolverParts.germanSlide) {
+      const gs = this.revolverParts.germanSlide;
+      gs.position.x = gs.userData.origX - this.state.pistolSlideKick * 0.036;
+    }
 
     // Reload progress
     if (this.state.reloading) {
@@ -1920,9 +2113,21 @@ export class WeaponSystem {
       }
       this.rifleParts.boltPivot.rotation.z = rotZ;
       this.rifleParts.boltPivot.position.z = slideZ;
+      if (this.rifleParts.gltfBolts) {
+        for (const b of this.rifleParts.gltfBolts) {
+          b.rotation.x = -rotZ;
+          b.position.x = b.userData.origX - slideZ;
+        }
+      }
     } else {
       this.rifleParts.boltPivot.rotation.z = 0;
       this.rifleParts.boltPivot.position.z = 0;
+      if (this.rifleParts.gltfBolts) {
+        for (const b of this.rifleParts.gltfBolts) {
+          b.rotation.x = 0;
+          b.position.x = b.userData.origX;
+        }
+      }
     }
 
     // ADS smooth interpolation (strictly disabled on weapons with canAds === false!)

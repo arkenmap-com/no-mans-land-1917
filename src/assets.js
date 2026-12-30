@@ -24,6 +24,12 @@ const MODEL_SPECS = {
   binoculars: './assets/models/vintage_binocular/model.gltf',
   treeStump: './assets/models/tree_stump/model.gltf',
   boulder: './assets/models/boulder/model.gltf',
+  // Free CC0 / CC-BY 3D Weapon Models
+  boltRifle: './assets/models/bolt_action_rifle/model.gltf',
+  servicePistol: './assets/models/service_pistol/model.gltf',
+  revolver: './assets/models/revolver/model.glb',
+  trenchSmg: './assets/models/trench_smg/model.glb',
+  bayonet: './assets/models/bayonet/model.glb',
 };
 
 export class AssetLibrary {
@@ -220,5 +226,20 @@ export class AssetLibrary {
     );
     wrapper.add(clone);
     return wrapper;
+  }
+
+  // Clone a raw GLTF scene with independent material copies (preserves original sub-node pivots for weapon parts!)
+  cloneRawModel(key) {
+    const src = this.models[key];
+    if (!src) return null;
+    const clone = src.clone(true);
+    clone.traverse((obj) => {
+      if (obj.isMesh && obj.material) {
+        obj.material = Array.isArray(obj.material)
+          ? obj.material.map((m) => m.clone())
+          : obj.material.clone();
+      }
+    });
+    return clone;
   }
 }

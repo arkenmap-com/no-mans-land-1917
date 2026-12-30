@@ -57,10 +57,11 @@ window.addEventListener('resize', () => {
 // =========================================================
 const textures = createTextures();
 const assets = new AssetLibrary(renderer);
+Soldier.setAssetLibrary(assets);
 const world = buildWorld(scene, textures, assets);
 const sound = new SoundEngine();
 const effects = new EffectsManager(scene, sound);
-const weapons = new WeaponSystem(camera, sound, effects, textures);
+const weapons = new WeaponSystem(camera, sound, effects, textures, assets);
 const player = new PlayerController(camera);
 const hud = new HUDController();
 

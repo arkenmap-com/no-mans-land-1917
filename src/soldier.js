@@ -3,6 +3,12 @@ import { TRENCH } from './constants.js';
 import { getNoMansLandHeight } from './world.js';
 
 export class Soldier {
+  static assetLibrary = null;
+
+  static setAssetLibrary(lib) {
+    Soldier.assetLibrary = lib;
+  }
+
   constructor(scene, profile, textures = null) {
     this.scene = scene;
     this.textures = textures;
@@ -496,74 +502,78 @@ export class Soldier {
     handL.position.set(-0.01, -0.02, -0.42);
     this.weaponPivot.add(handL);
 
+    // Procedural fallback rifle container (automatically upgraded to real Poly Haven CC0 bolt-action rifle + Bayonet!)
+    const procRifleGroup = new THREE.Group();
+    this.weaponPivot.add(procRifleGroup);
+
     // High-Detail 3D WW1 Service Rifle (Contoured Walnut Stock + Receiver + Bolt + Bands + Sword Bayonet!)
     const butt = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.112, 0.25), woodMat);
     butt.position.set(0, -0.028, 0.09);
     butt.rotation.x = 0.12;
     butt.castShadow = true;
-    this.weaponPivot.add(butt);
+    procRifleGroup.add(butt);
 
     const buttPlate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.116, 0.014), brassMat);
     buttPlate.position.set(0, -0.042, 0.218);
     buttPlate.rotation.x = 0.12;
-    this.weaponPivot.add(buttPlate);
+    procRifleGroup.add(buttPlate);
 
     const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.14, 8), darkWoodMat);
     wrist.rotation.x = Math.PI / 2 + 0.22;
     wrist.position.set(0, -0.002, -0.055);
-    this.weaponPivot.add(wrist);
+    procRifleGroup.add(wrist);
 
     const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.068, 0.68), woodMat);
     stock.position.set(0, 0.004, -0.42);
     stock.castShadow = true;
-    this.weaponPivot.add(stock);
+    procRifleGroup.add(stock);
 
     const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.026, 0.46), darkWoodMat);
     handguard.position.set(0, 0.042, -0.46);
-    this.weaponPivot.add(handguard);
+    procRifleGroup.add(handguard);
 
     const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.052, 0.20), gunmetalMat);
     receiver.position.set(0, 0.036, -0.17);
-    this.weaponPivot.add(receiver);
+    procRifleGroup.add(receiver);
 
     // Swept polished steel bolt handle & knob on right side of receiver
     const boltStem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.052, 6), polishedSteelMat);
-    boltStem.rotation.z = Math.PI / 2 + 0.35;
-    boltStem.position.set(0.034, 0.040, -0.12);
-    this.weaponPivot.add(boltStem);
+    boltStem.rotation.z = Math.PI / 2 - 0.35;
+    boltStem.position.set(0.034, 0.032, -0.12);
+    procRifleGroup.add(boltStem);
     const boltBall = new THREE.Mesh(new THREE.SphereGeometry(0.012, 7, 6), polishedSteelMat);
-    boltBall.position.set(0.058, 0.030, -0.12);
-    this.weaponPivot.add(boltBall);
+    boltBall.position.set(0.058, 0.022, -0.12);
+    procRifleGroup.add(boltBall);
 
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 1.02, 10), gunmetalMat);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 0.047, -0.47);
     barrel.castShadow = true;
-    this.weaponPivot.add(barrel);
+    procRifleGroup.add(barrel);
 
     // Dual brass barrel bands + steel nosecap & front sight ears
     for (const bz of [-0.46, -0.71]) {
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.076, 0.030), brassMat);
       band.position.set(0, 0.02, bz);
-      this.weaponPivot.add(band);
+      procRifleGroup.add(band);
     }
 
     const nosecap = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.074, 0.056), gunmetalMat);
     nosecap.position.set(0, 0.024, -0.78);
-    this.weaponPivot.add(nosecap);
+    procRifleGroup.add(nosecap);
 
     const frontSight = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.024, 0.018), gunmetalMat);
     frontSight.position.set(0, 0.068, -0.79);
-    this.weaponPivot.add(frontSight);
+    procRifleGroup.add(frontSight);
 
     const mag = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.078, 0.092), gunmetalMat);
     mag.position.set(0, -0.042, -0.20);
-    this.weaponPivot.add(mag);
+    procRifleGroup.add(mag);
 
     const tGuard = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.005, 5, 10, Math.PI), gunmetalMat);
     tGuard.rotation.set(Math.PI, Math.PI / 2, 0);
     tGuard.position.set(0, -0.024, -0.11);
-    this.weaponPivot.add(tGuard);
+    procRifleGroup.add(tGuard);
 
     this.muzzleAnchor = new THREE.Object3D();
     this.muzzleAnchor.position.set(0, 0.047, -0.99);
@@ -596,6 +606,48 @@ export class Soldier {
 
     this.weaponPivot.add(bayonetGroup);
     this.bayonetMesh = bayonetGroup;
+
+    // Upgrade soldier's world rifle seamlessly to real Poly Haven CC0 Bolt-Action Rifle + Quaternius CC0 Bayonet!
+    if (Soldier.assetLibrary) {
+      Soldier.assetLibrary.onModelsReady((lib) => {
+        const rifleGltf = lib.cloneRawModel('boltRifle');
+        if (!rifleGltf) return;
+        rifleGltf.traverse((obj) => {
+          const n = (obj.name || '').toLowerCase();
+          if (n.includes('scope') || n.includes('bullet')) {
+            obj.visible = false;
+            return;
+          }
+          if (obj.isMesh && obj.material) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const m of mats) {
+              if (m.isMeshStandardMaterial) {
+                if (m.metalness > 0.6) m.metalness = 0.54;
+                if (m.roughness < 0.28) m.roughness = 0.34;
+              }
+            }
+          }
+        });
+        rifleGltf.rotation.y = Math.PI / 2;
+        rifleGltf.scale.setScalar(0.95);
+        rifleGltf.position.set(0, 0.018, -0.36);
+        this.weaponPivot.add(rifleGltf);
+        procRifleGroup.visible = false;
+
+        // Swap fixed bayonet to Quaternius CC0 3D Bayonet if available
+        const bayoGltf = lib.cloneRawModel('bayonet');
+        if (bayoGltf) {
+          bayoGltf.rotation.y = Math.PI / 2;
+          bayoGltf.scale.setScalar(0.68);
+          bayoGltf.position.set(0, 0.012, -0.96);
+          this.weaponPivot.add(bayoGltf);
+          bayonetGroup.visible = false;
+          this.bayonetMesh = bayoGltf;
+        }
+      });
+    }
 
     // Telegraphed aiming glint (warns player just before an enemy shoots!)
     this.glintMesh = new THREE.Mesh(
