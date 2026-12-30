@@ -28,6 +28,14 @@ export class HUDController {
       proxChatList: document.getElementById('prox-chat-list'),
       proxChatInputWrap: document.getElementById('prox-chat-input-wrap'),
       proxChatInput: document.getElementById('prox-chat-input'),
+      proxCoopStatus: document.getElementById('prox-coop-status'),
+      proxMicBadge: document.getElementById('prox-mic-badge'),
+      coopOverlay: document.getElementById('coop-overlay'),
+      coopModalStatus: document.getElementById('coop-modal-status'),
+      coopRoomCode: document.getElementById('coop-room-code'),
+      coopShareWrap: document.getElementById('coop-share-wrap'),
+      btnCoopLeave: document.getElementById('btn-coop-leave'),
+      btnCoopMic: document.getElementById('btn-coop-mic'),
       trinketToast: document.getElementById('trinket-toast'),
       ttCat: document.getElementById('tt-cat'),
       ttName: document.getElementById('tt-name'),
@@ -201,6 +209,33 @@ export class HUDController {
       item.style.transition = 'opacity 0.4s';
       setTimeout(() => item.remove(), 420);
     }, 5200);
+  }
+
+  updateCoopStatus(st) {
+    if (!st) return;
+    if (this.el.proxCoopStatus) {
+      this.el.proxCoopStatus.textContent = st.connected
+        ? `ROOM ${st.roomCode} • ${st.peerCount + 1} WALKERS`
+        : 'SOLO PATROL • [P] CO-OP';
+    }
+    if (this.el.coopModalStatus) {
+      this.el.coopModalStatus.textContent = st.statusText;
+    }
+    if (this.el.coopShareWrap && this.el.coopRoomCode) {
+      this.el.coopShareWrap.classList.toggle('hidden', !st.connected || !st.roomCode);
+      this.el.coopRoomCode.textContent = st.roomCode || '----';
+    }
+    if (this.el.btnCoopLeave) {
+      this.el.btnCoopLeave.classList.toggle('hidden', !st.connected);
+    }
+    const micLive = st.micEnabled && !st.micMuted;
+    if (this.el.proxMicBadge) {
+      this.el.proxMicBadge.textContent = micLive ? '3D MIC LIVE [M]' : st.micEnabled ? 'MIC MUTED [M]' : 'MIC OFF [M]';
+      this.el.proxMicBadge.className = micLive ? 'mic-live' : 'mic-off';
+    }
+    if (this.el.btnCoopMic) {
+      this.el.btnCoopMic.textContent = micLive ? 'MUTE 3D MIC [M]' : 'ENABLE 3D MIC [M]';
+    }
   }
 
   showTrinketToast(trinket) {

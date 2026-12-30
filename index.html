@@ -144,7 +144,12 @@
           <span><b>V</b> Hail</span>
           <span><b>H</b> Call Over</span>
           <span><b>T</b> Speak</span>
-          <span><b>J</b> Satchel</span>
+          <span><b>M</b> Mic</span>
+          <span><b>P</b> Co-Op</span>
+        </div>
+        <div class="prox-coop-row">
+          <span id="prox-coop-status">SOLO PATROL</span>
+          <span id="prox-mic-badge" class="mic-off">MIC OFF [M]</span>
         </div>
       </div>
 
@@ -398,7 +403,52 @@
                 <span>Audio Volume</span>
                 <input type="range" id="menu-opt-vol" min="0" max="1" step="0.05" value="0.72" />
               </label>
+              <label class="setting-row">
+                <span>Cinematic Bloom &amp; PBR</span>
+                <input type="checkbox" id="menu-opt-bloom" checked />
+              </label>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Campaign Co-Op Proximity Voice Room Modal ([P]) -->
+    <div id="coop-overlay" class="overlay hidden">
+      <div class="menu-card compact">
+        <div class="menu-era">BIG WALK CO-OP • WEBRTC 3D VOICE</div>
+        <h2 class="menu-title small">PROXIMITY ROOM</h2>
+        <div class="coop-status-pill" id="coop-modal-status">SOLO PATROL (AI SQUAD)</div>
+        <div class="menu-divider"></div>
+
+        <div class="coop-form">
+          <label class="coop-label">YOUR CALLSIGN</label>
+          <input id="coop-name-input" class="coop-input" type="text" maxlength="16" value="Scout" />
+
+          <div class="coop-actions-row">
+            <button id="btn-coop-host" class="primary-btn">HOST CO-OP ROOM</button>
+            <button id="btn-coop-mic" class="secondary-btn">ENABLE 3D MIC [M]</button>
+          </div>
+
+          <div class="coop-join-row">
+            <input
+              id="coop-code-input"
+              class="coop-input code-input"
+              type="text"
+              maxlength="6"
+              placeholder="CODE (e.g. A7K2)"
+            />
+            <button id="btn-coop-join" class="secondary-btn">JOIN ROOM</button>
+          </div>
+
+          <div id="coop-share-wrap" class="coop-share hidden">
+            <span>ROOM CODE: <b id="coop-room-code">----</b></span>
+            <button id="btn-coop-copy" class="secondary-btn small-btn">COPY INVITE LINK</button>
+          </div>
+
+          <div class="coop-actions-row" style="margin-top: 8px">
+            <button id="btn-coop-leave" class="secondary-btn hidden">LEAVE ROOM</button>
+            <button id="btn-close-coop" class="primary-btn">BACK TO WALK [P]</button>
           </div>
         </div>
       </div>
@@ -444,6 +494,10 @@
           <label class="setting-row">
             <span>Audio Volume</span>
             <input type="range" id="opt-vol" min="0" max="1" step="0.05" value="0.72" />
+          </label>
+          <label class="setting-row">
+            <span>Cinematic Bloom &amp; PBR</span>
+            <input type="checkbox" id="opt-bloom" checked />
           </label>
         </div>
 

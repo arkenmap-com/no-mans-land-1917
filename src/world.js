@@ -77,7 +77,7 @@ export function getNoMansLandHeight(x, z) {
   return y;
 }
 
-export function buildWorld(scene, textures) {
+export function buildWorld(scene, textures, assets = null) {
   const rand = mulberry32(191704);
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
@@ -192,6 +192,23 @@ export function buildWorld(scene, textures) {
     roughness: 0.65,
     metalness: 0.65,
   });
+
+  // Bind real photoscanned CC0 Poly Haven PBR texture sets (Albedo + Normal + Roughness)!
+  if (assets) {
+    assets.bindPBRMaterial(mudMat, 'mud', { repeatX: 16, repeatY: 11, normalScale: 1.2, roughness: 0.92, tint: 0xa99e8e });
+    assets.bindPBRMaterial(mudWallMat, 'mud', { repeatX: 12, repeatY: 4, normalScale: 1.0, roughness: 0.96, tint: 0x8e8070 });
+    assets.bindPBRMaterial(digDirtMat, 'mud', { repeatX: 2, repeatY: 2, normalScale: 1.15, roughness: 0.94, tint: 0xb69874 });
+    assets.bindPBRMaterial(sandbagMat, 'sandbag', { repeatX: 1, repeatY: 1, normalScale: 1.1, roughness: 0.95, tint: 0xb8a584 });
+    assets.bindPBRMaterial(sandbagDarkMat, 'sandbag', { repeatX: 1, repeatY: 1, normalScale: 1.1, roughness: 0.96, tint: 0x9c8b6e });
+    assets.bindPBRMaterial(corrugatedMat, 'iron', { repeatX: 4, repeatY: 1, normalScale: 1.25, roughness: 0.86, tint: 0xb5aba0 });
+    assets.bindPBRMaterial(woodMat, 'planks', { repeatX: 3, repeatY: 2, normalScale: 1.05, roughness: 0.9, tint: 0xb69e82 });
+    assets.bindPBRMaterial(darkWoodMat, 'planks', { repeatX: 2, repeatY: 2, normalScale: 1.0, roughness: 0.92, tint: 0x7e6b56 });
+  }
+
+  // Track prop anchors to seamlessly upgrade into real photoscanned GLTF 3D models once loaded!
+  const gltfLanternMounts = [];
+  const gltfCrateMounts = [];
+  const gltfTreeMounts = [];
 
   // =========================================================
   // 1. SKY DOME, FOG, AND LIGHTING
@@ -903,6 +920,7 @@ export function buildWorld(scene, textures) {
       lanternLight.position.copy(lanternPos);
       worldGroup.add(lanternLight);
       lanterns.push({ light: lanternLight, baseIntensity: lanternLight.intensity, phase: rand() * 10 });
+      gltfLanternMounts.push({ pos: lanternPos.clone(), placeholder: lanternHousing });
     }
 
     // Ammo supply crates
@@ -919,6 +937,13 @@ export function buildWorld(scene, textures) {
       crate.castShadow = true;
       crate.receiveShadow = true;
       worldGroup.add(crate);
+      gltfCrateMounts.push({
+        pos: new THREE.Vector3(cs.x, cs.y - 0.23 * s, cs.z),
+        rot: cs.rot,
+        height: 0.46 * s,
+        kind: cs.scale ? 'ammoBox' : 'militaryCrate',
+        placeholder: crate,
+      });
     }
 
     // === DEDICATED RATION CRATE WITH PERIOD CIGARETTES IN EACH TRENCH (Swaps cleanly with U.S. vs German side!) ===
@@ -1493,6 +1518,7 @@ export function buildWorld(scene, textures) {
       group.add(branch);
     }
     worldGroup.add(group);
+    gltfTreeMounts.push({ pos: new THREE.Vector3(x, gy - 0.12, z), height, rot: rand() * Math.PI * 2, placeholder: group });
   }
 
   buildDeadTree(-13.4, -3.5, 4.4, 1.1);
@@ -1505,6 +1531,43 @@ export function buildWorld(scene, textures) {
   buildDeadTree(16.2, -20.0, 5.2, 1.25);
   buildDeadTree(-6.0, -24.0, 4.6, 1.15);
   buildDeadTree(8.2, -25.5, 4.1, 1.0);
+
+  // Swap trench props into photorealistic CC0 Poly Haven GLTF models once loaded!
+  if (assets) {
+    assets.onModelsReady((lib) => {
+      for (const m of gltfLanternMounts) {
+        const lamp = lib.cloneModel('oilLamp', 0.34);
+        if (lamp) {
+          lamp.position.set(m.pos.x, m.pos.y - 0.16, m.pos.z);
+          worldGroup.add(lamp);
+          m.placeholder.scale.set(0.55, 0.55, 0.55); // Keeps glowing glass flame core inside the real brass oil lamp!
+        }
+      }
+      for (const c of gltfCrateMounts) {
+        const mesh = lib.cloneModelByMaxDim(c.kind, c.height * 1.45);
+        if (mesh) {
+          mesh.position.copy(c.pos);
+          mesh.rotation.y = c.rot;
+          worldGroup.add(mesh);
+          c.placeholder.visible = false;
+        }
+      }
+      // Keep upright shattered dead trees standing cleanly, and scatter 3 properly-scaled fallen GLTF logs on the flanks!
+      const fallenSpots = [
+        { x: -11.2, z: 3.4, rot: 0.7 },
+        { x: 11.4, z: -2.8, rot: -0.9 },
+        { x: -9.8, z: -8.2, rot: 1.4 },
+      ];
+      for (const fs of fallenSpots) {
+        const log = lib.cloneModelByMaxDim('deadTree', 2.4);
+        if (log) {
+          log.position.set(fs.x, getNoMansLandHeight(fs.x, fs.z) - 0.06, fs.z);
+          log.rotation.y = fs.rot;
+          worldGroup.add(log);
+        }
+      }
+    });
+  }
 
   // Shattered wagon wheel half-buried in No Man's Land
   {

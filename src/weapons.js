@@ -785,8 +785,8 @@ export class WeaponSystem {
 
     // === LEFT HAND: VINTAGE 1917 BRASS POCKET COMPASS ===
     const compassGroup = new THREE.Group();
-    compassGroup.position.set(-0.145, 0.032, -0.04);
-    compassGroup.rotation.set(0.62, 0.22, -0.1);
+    compassGroup.position.set(-0.115, 0.008, -0.05);
+    compassGroup.rotation.set(0.62, 0.22, -0.08);
     g.add(compassGroup);
 
     const caseBody = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.058, 0.018, 18), brassMat);

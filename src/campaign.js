@@ -273,12 +273,13 @@ const MINE_COORDS = [
 ];
 
 export class CampaignManager {
-  constructor(scene, textures, sound, effects, callbacks = {}) {
+  constructor(scene, textures, sound, effects, callbacks = {}, assets = null) {
     this.scene = scene;
     this.textures = textures;
     this.sound = sound;
     this.effects = effects;
     this.callbacks = callbacks;
+    this.assets = assets;
 
     this.group = new THREE.Group();
     this.group.visible = false;
@@ -378,6 +379,20 @@ export class CampaignManager {
       metalness: 0.88,
     });
 
+    // Bind real photoscanned CC0 Poly Haven PBR texture sets across the entire Campaign Valley!
+    if (this.assets) {
+      this.assets.bindPBRMaterial(mudMat, 'mud', { repeatX: 26, repeatY: 26, normalScale: 1.15, roughness: 0.94, tint: 0xbcb19c });
+      this.assets.bindPBRMaterial(stoneMat, 'stone', { repeatX: 2.6, repeatY: 1.8, normalScale: 1.25, roughness: 0.95, tint: 0xbdb9ad });
+      this.assets.bindPBRMaterial(concreteMat, 'concrete', { repeatX: 2.2, repeatY: 1.6, normalScale: 1.15, roughness: 0.92, tint: 0xa4a89f });
+      this.assets.bindPBRMaterial(woodMat, 'planks', { repeatX: 2, repeatY: 2, normalScale: 1.05, roughness: 0.88, tint: 0xb8a185 });
+      this.assets.bindPBRMaterial(darkWoodMat, 'planks', { repeatX: 2, repeatY: 2, normalScale: 1.0, roughness: 0.92, tint: 0x7a6651 });
+      this.assets.bindPBRMaterial(sandbagMat, 'sandbag', { repeatX: 2, repeatY: 1, normalScale: 1.1, roughness: 0.95, tint: 0xb8a685 });
+    }
+
+    const gltfLanterns = [];
+    const gltfTrees = [];
+    const gltfCrates = [];
+
     const addObstacle = (cx, cz, w, d) => {
       this.obstacles.push({
         minX: cx - w * 0.5,
@@ -404,6 +419,7 @@ export class CampaignManager {
       light.position.set(x, y, z);
       this.group.add(light);
       this.lanterns.push({ light, baseIntensity: intensity, phase: rand() * 10 });
+      gltfLanterns.push({ pos: new THREE.Vector3(x, y, z), placeholder: bulb });
     };
 
     // =========================================================
@@ -545,6 +561,10 @@ export class CampaignManager {
       crate1.castShadow = true;
       crate1.receiveShadow = true;
       this.group.add(crate1);
+      gltfCrates.push({ pos: new THREE.Vector3(4.8, getCampaignHeight(4.8, 22.8), 22.8), height: 0.52, kind: 'militaryCrate', placeholder: crate1 });
+
+      // Extra decorative real GLTF ammo box by campfire!
+      gltfCrates.push({ pos: new THREE.Vector3(-1.4, baseY, 23.6), height: 0.36, kind: 'ammoBox', rot: 0.45 });
 
       const sandbagWall = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.72, 0.65), sandbagMat);
       sandbagWall.position.set(4.5, baseY + 0.36, 20.6);
@@ -644,6 +664,8 @@ export class CampaignManager {
       crate.position.set(20.4, getCampaignHeight(20.4, 6.4) + 0.25, 6.4);
       crate.castShadow = true;
       this.group.add(crate);
+      gltfCrates.push({ pos: new THREE.Vector3(20.4, getCampaignHeight(20.4, 6.4), 6.4), height: 0.5, kind: 'militaryCrate', placeholder: crate });
+      gltfCrates.push({ pos: new THREE.Vector3(21.4, getCampaignHeight(21.4, 7.1), 7.1), height: 0.36, kind: 'ammoBox', rot: -0.6 });
 
       addLantern(wx - 1.4, wy + 1.35, wz + 0.9, 0xffb862, 3.2);
     }
@@ -706,6 +728,7 @@ export class CampaignManager {
       pCrate.position.set(-16.4, py + 0.25, -21.2);
       pCrate.castShadow = true;
       this.group.add(pCrate);
+      gltfCrates.push({ pos: new THREE.Vector3(-16.4, py, -21.2), height: 0.5, kind: 'ammoBox', placeholder: pCrate });
 
       addLantern(px, py + 2.32, pz - 0.5, 0xffbe68, 3.8);
     }
@@ -775,6 +798,7 @@ export class CampaignManager {
       fCrate.position.set(-5.4, getCampaignHeight(-5.4, 1.2) + 0.25, 1.2);
       fCrate.castShadow = true;
       this.group.add(fCrate);
+      gltfCrates.push({ pos: new THREE.Vector3(-5.4, getCampaignHeight(-5.4, 1.2), 1.2), height: 0.5, kind: 'militaryCrate', placeholder: fCrate });
     }
 
     // North Orchard stump for Havana Corona Tin + twisted WW1 dead orchard trees around the valley
@@ -808,6 +832,7 @@ export class CampaignManager {
         g.add(br);
       }
       this.group.add(g);
+      gltfTrees.push({ pos: new THREE.Vector3(x, gy - 0.1, z), height: h, rot: rand() * Math.PI * 2, placeholder: g });
     };
 
     const treeCoords = [
@@ -1073,6 +1098,57 @@ export class CampaignManager {
         halo,
         glintLight,
         bobPhase: rand() * Math.PI * 2,
+      });
+    }
+
+    // Upgrade Campaign landmarks, crates, dead trees, AND all 4 Rare Watch trinkets with real photoscanned GLTF 3D models!
+    if (this.assets) {
+      this.assets.onModelsReady((lib) => {
+        for (const l of gltfLanterns) {
+          const lamp = lib.cloneModel('oilLamp', 0.38);
+          if (lamp) {
+            lamp.position.set(l.pos.x, l.pos.y - 0.18, l.pos.z);
+            this.group.add(lamp);
+            l.placeholder.scale.set(0.5, 0.5, 0.5);
+          }
+        }
+        for (const c of gltfCrates) {
+          const model = lib.cloneModelByMaxDim(c.kind, c.height * 1.45);
+          if (model) {
+            model.position.copy(c.pos);
+            model.rotation.y = c.rot || 0;
+            this.group.add(model);
+            if (c.placeholder) c.placeholder.visible = false;
+          }
+        }
+        // Keep upright dead orchard trees standing cleanly, and rest grounded fallen GLTF logs along scenic edges!
+        const fallenLogs = [
+          { x: -13.5, z: 16.5, len: 2.8, rot: 0.6 },
+          { x: 14.5, z: 14.0, len: 2.5, rot: -0.8 },
+          { x: -8.5, z: -26.5, len: 3.0, rot: 1.2 },
+          { x: 24.5, z: -13.5, len: 2.6, rot: 2.1 },
+        ];
+        for (const fl of fallenLogs) {
+          const log = lib.cloneModelByMaxDim('deadTree', fl.len);
+          if (log) {
+            log.position.set(fl.x, getCampaignHeight(fl.x, fl.z) - 0.05, fl.z);
+            log.rotation.y = fl.rot;
+            this.group.add(log);
+          }
+        }
+        // Swap all 4 Rare Watches to the real photoscanned vintage brass pocket watch GLTF model!
+        for (const tr of this.trinkets) {
+          if (tr.category === 'watch') {
+            const watchMesh = lib.cloneModelByMaxDim('pocketWatch', 0.28);
+            if (watchMesh) {
+              while (tr.meshHolder.children.length > 0) {
+                tr.meshHolder.remove(tr.meshHolder.children[0]);
+              }
+              watchMesh.rotation.x = 0.28;
+              tr.meshHolder.add(watchMesh);
+            }
+          }
+        }
       });
     }
   }
@@ -2002,6 +2078,46 @@ export class CampaignManager {
       else if (t.category === 'gold') gold++;
     }
     return { watch, cigar, gold };
+  }
+
+  // Co-Op WebRTC Sync Hooks: reflect mines defused, trinkets found & proximity chat from real friends!
+  applyRemoteMineDefused(mineId, byName) {
+    const m = this.mines.find((x) => x.id === mineId);
+    if (!m || m.state !== 'armed') return;
+    m.state = 'defused';
+    m.defuseProgress = 1;
+    m.hornsGroup.visible = false;
+    m.dangerPlate.visible = false;
+    m.stakeFlagRed.visible = false;
+    m.stakeFlagGreen.visible = true;
+    this.minesDefused += 1;
+    this.sound.playDefuseComplete();
+    this._pushChatLog(byName, `Defused mine on ${m.area}!`, 'CO-OP', 1.0, false);
+    this._check100Percent();
+  }
+
+  applyRemoteTrinketCollected(trinketId, byName) {
+    const t = this.trinkets.find((x) => x.id === trinketId);
+    if (!t || t.collected) return;
+    t.collected = true;
+    t.group.visible = false;
+    this.collectedIds.add(t.id);
+    this.totalGoldValue += t.value;
+    this.sound.playTrinketPickup(t.category);
+    this._pushChatLog(byName, `Collected ${t.name} (+${t.value} ₣)!`, 'CO-OP', 1.0, false);
+    this._check100Percent();
+  }
+
+  addRemoteProximityChat(name, text, remotePos, playerPos, camera) {
+    const dist = Math.hypot(remotePos.x - playerPos.x, remotePos.z - playerPos.z);
+    if (dist > 38) return; // True spatial proximity hearing limit!
+    const clarity = THREE.MathUtils.clamp(1 - dist / 38, 0.2, 1.0);
+    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const toVec = new THREE.Vector3(remotePos.x - playerPos.x, 0, remotePos.z - playerPos.z).normalize();
+    const pan = THREE.MathUtils.clamp(toVec.dot(camRight), -0.92, 0.92);
+    this.sound.playProximityVoice(pan, clarity, 238, 4);
+    const tag = dist < 10 ? `${Math.round(dist)}m` : `${Math.round(dist)}m • co-op`;
+    this._pushChatLog(name, text, tag, clarity, false);
   }
 
   getJournalEntries() {

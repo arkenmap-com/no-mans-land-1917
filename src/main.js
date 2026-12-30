@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   CLASSES,
   DEFENSE_WAVES,
@@ -11,6 +15,7 @@ import {
   TRENCH,
 } from './constants.js';
 import { createTextures } from './textures.js';
+import { AssetLibrary, createDawnEnvironment } from './assets.js';
 import { buildWorld } from './world.js';
 import { SoundEngine } from './audio.js';
 import { EffectsManager } from './effects.js';
@@ -20,10 +25,11 @@ import { Soldier } from './soldier.js';
 import { TrenchAIManager } from './ai.js';
 import { DefenseWaveManager } from './defense.js';
 import { CampaignManager } from './campaign.js';
+import { ProximityMultiplayer } from './multiplayer.js';
 import { HUDController } from './hud.js';
 
 // =========================================================
-// CORE RENDERER, SCENE, AND CAMERA SETUP
+// CORE RENDERER, SCENE, CAMERA, & POST-PROCESSING PIPELINE
 // =========================================================
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -32,7 +38,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.06;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x767c7f);
@@ -40,22 +46,57 @@ scene.background = new THREE.Color(0x767c7f);
 const camera = new THREE.PerspectiveCamera(PLAYER.HIP_FOV, window.innerWidth / window.innerHeight, 0.06, 220);
 scene.add(camera);
 
+// Cinematic Post-Processing (Subtle UnrealBloom for lanterns, campfire, muzzle flashes & Euro Gold glint!)
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+composer.setSize(window.innerWidth, window.innerHeight);
+const renderPass = new RenderPass(scene, camera);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.34, // subtle cinematic bloom strength
+  0.52, // soft radius
+  0.84  // high threshold so only bright lanterns, fire, flash & glints glow
+);
+const outputPass = new OutputPass();
+composer.addPass(renderPass);
+composer.addPass(bloomPass);
+composer.addPass(outputPass);
+
+let usePostProcessing = true;
+function renderScene() {
+  if (usePostProcessing) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+}
+
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // =========================================================
-// BUILD WORLD, AUDIO, EFFECTS, SOLDIERS, PLAYER, AI, HUD
+// BUILD ASSETS (CC0 POLY HAVEN PBR + GLTF + PMREM), WORLD, AUDIO, EFFECTS
 // =========================================================
 const textures = createTextures();
-const world = buildWorld(scene, textures);
+const dawnEnv = createDawnEnvironment(renderer, textures.sky);
+if (dawnEnv) {
+  scene.environment = dawnEnv;
+  scene.environmentIntensity = 0.68;
+}
+const assets = new AssetLibrary(renderer);
+const world = buildWorld(scene, textures, assets);
 const sound = new SoundEngine();
 const effects = new EffectsManager(scene, sound);
 const weapons = new WeaponSystem(camera, sound, effects);
 const player = new PlayerController(camera);
 const hud = new HUDController();
+
+// Start loading CC0 Poly Haven PBR normal/roughness maps & GLTF 3D props asynchronously!
+assets.loadAll();
 
 let allySoldier = null;
 let enemy1 = null;
@@ -88,6 +129,7 @@ const game = {
   holdingInteract: false,
   chatOpen: false,
   satchelOpen: false,
+  coopOpen: false,
   campaignBannerTimer: 0,
   stats: {
     playerKills: 0,
@@ -369,33 +411,77 @@ const defenseManager = new DefenseWaveManager(
   }
 );
 
-const campaignManager = new CampaignManager(scene, textures, sound, effects, {
-  onTrinketCollected: (trinket) => {
-    hud.showTrinketToast(trinket);
+const campaignManager = new CampaignManager(
+  scene,
+  textures,
+  sound,
+  effects,
+  {
+    onTrinketCollected: (trinket) => {
+      hud.showTrinketToast(trinket);
+      multiplayer.broadcastTrinketCollected(trinket.id);
+    },
+    onMineDefused: (mine, done, total) => {
+      hud.showCallout(`Mine safely defused on ${mine.area}! (${done} / ${total} cleared)`);
+      multiplayer.broadcastMineDefused(mine.id);
+    },
+    onMineWarning: (msg) => {
+      hud.showCallout(msg);
+    },
+    onSectorComplete: () => {
+      game.campaignBannerTimer = 5.5;
+      hud.showRoundBanner(
+        'THE QUIET SECTOR — 100% CLEARED!',
+        'MASTER SAPPER & COLLECTOR',
+        'All mines cleared & every watch, cigar box & Euro gold stash recovered! Walk back to Base Camp Tent [E] to tally haul.',
+        'victory'
+      );
+    },
   },
-  onMineDefused: (mine, done, total) => {
-    hud.showCallout(`Mine safely defused on ${mine.area}! (${done} / ${total} cleared)`);
+  assets
+);
+
+const multiplayer = new ProximityMultiplayer(scene, textures, sound, {
+  onStatusChange: (st) => hud.updateCoopStatus(st),
+  onPeerJoined: (name) => hud.showCallout(`${name} joined your walking patrol! (3D proximity voice ready)`),
+  onRemoteChat: (name, text, pos) => {
+    if (game.scenario === 'campaign') {
+      campaignManager.addRemoteProximityChat(name, text, pos, player.position, camera);
+    }
   },
-  onMineWarning: (msg) => {
-    hud.showCallout(msg);
+  onRemoteMineDefused: (mineId, byName) => {
+    if (game.scenario === 'campaign') campaignManager.applyRemoteMineDefused(mineId, byName);
   },
-  onSectorComplete: () => {
-    game.campaignBannerTimer = 5.5;
-    hud.showRoundBanner(
-      'THE QUIET SECTOR — 100% CLEARED!',
-      'MASTER SAPPER & COLLECTOR',
-      'All mines cleared & every watch, cigar box & Euro gold stash recovered! Walk back to Base Camp Tent [E] to tally haul.',
-      'victory'
-    );
+  onRemoteTrinket: (trinketId, byName) => {
+    if (game.scenario === 'campaign') campaignManager.applyRemoteTrinketCollected(trinketId, byName);
   },
 });
 
 function closeCampaignModals() {
   game.chatOpen = false;
   game.satchelOpen = false;
+  game.coopOpen = false;
   hud.el.proxChatInputWrap.classList.add('hidden');
   hud.el.proxChatInput.blur();
   hud.el.satchelOverlay.classList.add('hidden');
+  hud.el.coopOverlay.classList.add('hidden');
+}
+
+function toggleCoopModal() {
+  if (game.mode !== 'playing' || game.scenario !== 'campaign' || game.chatOpen || game.satchelOpen) return;
+  game.coopOpen = !game.coopOpen;
+  if (game.coopOpen) {
+    game.holdingInteract = false;
+    player.keys.forward = false;
+    player.keys.backward = false;
+    player.keys.left = false;
+    player.keys.right = false;
+    hud.el.coopOverlay.classList.remove('hidden');
+    exitPointerLockSafe();
+  } else {
+    hud.el.coopOverlay.classList.add('hidden');
+    requestPointerLockSafe();
+  }
 }
 
 function openProximityChat() {
@@ -939,7 +1025,7 @@ function exitPointerLockSafe() {
 
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  if (!locked && game.mode === 'playing' && !game.chatOpen && !game.satchelOpen) {
+  if (!locked && game.mode === 'playing' && !game.chatOpen && !game.satchelOpen && !game.coopOpen) {
     game.mode = 'paused';
     game.holdingInteract = false;
     isMouseDown = false;
@@ -949,7 +1035,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 canvas.addEventListener('mousedown', (e) => {
-  if (game.mode !== 'playing' || game.chatOpen || game.satchelOpen) return;
+  if (game.mode !== 'playing' || game.chatOpen || game.satchelOpen || game.coopOpen) return;
   sound.ensureContext();
   if (document.pointerLockElement !== canvas) {
     requestPointerLockSafe();
@@ -1007,9 +1093,18 @@ window.addEventListener('keydown', (e) => {
       const text = hud.el.proxChatInput.value;
       closeProximityChat(true);
       campaignManager.sendPlayerProximityChat(text, player.position);
+      if (text && text.trim()) multiplayer.broadcastChat(text.trim());
     } else if (code === 'Escape') {
       e.preventDefault();
       closeProximityChat(true);
+    }
+    return;
+  }
+
+  if (game.coopOpen) {
+    if (code === 'Escape') {
+      e.preventDefault();
+      toggleCoopModal();
     }
     return;
   }
@@ -1042,6 +1137,18 @@ window.addEventListener('keydown', (e) => {
     if (code === 'KeyJ' || code === 'Tab') {
       e.preventDefault();
       toggleSatchel();
+      return;
+    }
+    if (code === 'KeyP') {
+      e.preventDefault();
+      toggleCoopModal();
+      return;
+    }
+    if (code === 'KeyM') {
+      e.preventDefault();
+      multiplayer.toggleMicrophone().then((live) => {
+        hud.showCallout(live ? '3D Spatial Microphone LIVE — friends nearby hear your voice!' : 'Microphone muted.');
+      });
       return;
     }
     if (code === 'KeyV' && player.alive) {
@@ -1159,6 +1266,59 @@ document.getElementById('btn-close-satchel').addEventListener('click', () => {
   if (game.satchelOpen) toggleSatchel();
 });
 
+// WebRTC Co-Op Proximity Room Modal Wiring
+const coopNameInput = document.getElementById('coop-name-input');
+const coopCodeInput = document.getElementById('coop-code-input');
+document.getElementById('btn-coop-host').addEventListener('click', () => {
+  sound.ensureContext();
+  multiplayer.hostRoom(coopNameInput.value, game.factionId);
+});
+document.getElementById('btn-coop-join').addEventListener('click', () => {
+  sound.ensureContext();
+  multiplayer.joinRoom(coopCodeInput.value, coopNameInput.value, game.factionId);
+});
+document.getElementById('btn-coop-mic').addEventListener('click', () => {
+  sound.ensureContext();
+  multiplayer.toggleMicrophone();
+});
+document.getElementById('btn-coop-copy').addEventListener('click', () => {
+  const url = multiplayer.getShareUrl();
+  if (url && navigator.clipboard) {
+    navigator.clipboard.writeText(url).catch(() => {});
+    hud.showCallout(`Copied invite link! (${url})`);
+  }
+});
+document.getElementById('btn-coop-leave').addEventListener('click', () => {
+  multiplayer.disconnect();
+});
+document.getElementById('btn-close-coop').addEventListener('click', () => {
+  if (game.coopOpen) toggleCoopModal();
+});
+
+// Bloom / Post-Processing toggle sync
+const syncBloom = (enabled) => {
+  usePostProcessing = Boolean(enabled);
+  const b1 = document.getElementById('opt-bloom');
+  const b2 = document.getElementById('menu-opt-bloom');
+  if (b1) b1.checked = usePostProcessing;
+  if (b2) b2.checked = usePostProcessing;
+};
+document.getElementById('opt-bloom').addEventListener('change', (e) => syncBloom(e.target.checked));
+document.getElementById('menu-opt-bloom').addEventListener('change', (e) => syncBloom(e.target.checked));
+
+// If opened with ?room=XXXX invite link, automatically pre-select Main Campaign & fill room code!
+{
+  const params = new URLSearchParams(window.location.search);
+  const inviteRoom = params.get('room');
+  if (inviteRoom) {
+    coopCodeInput.value = inviteRoom.toUpperCase().slice(0, 6);
+    setTimeout(() => {
+      selectScenario('campaign');
+      hud.showCallout(`Co-Op invite room ${coopCodeInput.value} detected! Start Patrol & press [P] to join!`);
+    }, 100);
+  }
+}
+
 // =========================================================
 // MENU BUTTONS & SETTINGS WIRING
 // =========================================================
@@ -1268,6 +1428,7 @@ document.getElementById('btn-restart').addEventListener('click', startMatch);
 function returnToMainMenu() {
   game.mode = 'menu';
   closeCampaignModals();
+  multiplayer.disconnect();
   game.holdingInteract = false;
   player.dismountMg(false);
   campaignManager.stop();
@@ -1372,12 +1533,12 @@ function animate(now) {
     camera.updateProjectionMatrix();
     aiManager.update(dt, player, false);
     effects.update(dt);
-    renderer.render(scene, camera);
+    renderScene();
     return;
   }
 
   if (game.mode === 'paused') {
-    renderer.render(scene, camera);
+    renderScene();
     return;
   }
 
@@ -1395,8 +1556,17 @@ function animate(now) {
       elapsed,
       player,
       camera,
-      game.holdingInteract && !game.chatOpen && !game.satchelOpen
+      game.holdingInteract && !game.chatOpen && !game.satchelOpen && !game.coopOpen
     );
+    const mpFrame = multiplayer.update(dt, player, camera);
+    if (campaignInfo && mpFrame) {
+      if (mpFrame.remoteBubbles.length > 0) {
+        campaignInfo.bubbles = [...campaignInfo.bubbles, ...mpFrame.remoteBubbles];
+      }
+      if (mpFrame.remoteEarshot.length > 0) {
+        campaignInfo.inEarshot = [...mpFrame.remoteEarshot, ...campaignInfo.inEarshot];
+      }
+    }
     weapons.update(dt, moveFactor, player.alive, player.proneAmount, null, null, {
       playerYaw: player.yaw,
       isDefusing: campaignInfo ? campaignInfo.isDefusing : false,
@@ -1427,7 +1597,7 @@ function animate(now) {
       campaignInfo,
     });
 
-    renderer.render(scene, camera);
+    renderScene();
     return;
   }
 
@@ -1625,7 +1795,7 @@ function animate(now) {
         : null,
   });
 
-  renderer.render(scene, camera);
+  renderScene();
 }
 
 requestAnimationFrame(animate);
