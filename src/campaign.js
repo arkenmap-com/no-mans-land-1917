@@ -1137,14 +1137,7 @@ export class CampaignManager {
           }
         }
         // Photoscanned GLTF props enriching every Campaign landmark!
-        // 1. Base Camp rusted trench barrel stove + field table + vintage binoculars!
-        const baseY = getCampaignHeight(-2.6, 24.8);
-        const campStove = lib.cloneModel('barrelStove', 1.02);
-        if (campStove) {
-          campStove.position.set(-2.6, baseY, 24.8);
-          campStove.rotation.y = 0.5;
-          this.group.add(campStove);
-        }
+        // 1. Base Camp wooden field table!
         const campTable = lib.cloneModelByMaxDim('woodenTable', 1.35);
         if (campTable) {
           campTable.position.set(3.4, getCampaignHeight(3.4, 24.6), 24.6);

@@ -151,172 +151,475 @@ export class WeaponSystem {
     this.state.reloading = false;
   }
 
-  _buildSMLE() {
-    const g = new THREE.Group();
+  _makeGunMaterials() {
+    const woodTex = this.textures?.woodGrain || null;
+    const metalBump = this.textures?.gunmetalBump || null;
+    const leatherBump = this.textures?.leatherBump || null;
+    const woolBump = this.textures?.woolBump || null;
+    const checkBump = this.textures?.checkeredGrip || leatherBump || null;
 
-    const woodMat = new THREE.MeshStandardMaterial({
-      map: this.textures?.woodGrain || null,
-      color: this.textures?.woodGrain ? 0xffffff : 0x5c3921,
-      roughness: 0.64,
-      metalness: 0.06,
-    });
-    const darkWoodMat = new THREE.MeshStandardMaterial({
-      map: this.textures?.woodGrain || null,
-      color: 0x8a6448,
-      roughness: 0.72,
-    });
-    const gunmetalMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.gunmetalBump || null,
-      bumpScale: 0.006,
-      color: 0x2a2d30,
-      roughness: 0.36,
-      metalness: 0.85,
-      envMapIntensity: 1.25,
-    });
-    const brassMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.gunmetalBump || null,
-      bumpScale: 0.004,
-      color: 0xc29a48,
-      roughness: 0.28,
-      metalness: 0.9,
-      envMapIntensity: 1.3,
-    });
     const sleeveMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.woolBump || null,
-      bumpScale: 0.015,
-      color: 0x675b42, // Updates dynamically for U.S. khaki vs German feldgrau!
+      bumpMap: woolBump,
+      bumpScale: 0.016,
+      color: 0x675b42, // Dynamically updated for U.S. khaki vs German feldgrau
       roughness: 0.92,
+      metalness: 0.02,
     });
     this.sleeveMaterials.push(sleeveMat);
-    const handMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.leatherBump || null,
-      bumpScale: 0.012,
-      color: 0x4b3322, // Worn brown WW1 leather trench gloves!
-      roughness: 0.68,
-      metalness: 0.08,
-    });
 
-    // Full wooden forend stock (signature SMLE full-length stock!)
-    const forend = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.052, 0.62), woodMat);
-    forend.position.set(0, 0.022, -0.32);
-    g.add(forend);
+    return {
+      woodMat: new THREE.MeshStandardMaterial({
+        map: woodTex,
+        color: woodTex ? 0xdcb896 : 0x694226,
+        roughness: 0.56,
+        metalness: 0.05,
+      }),
+      darkWoodMat: new THREE.MeshStandardMaterial({
+        map: woodTex,
+        color: woodTex ? 0x9b7250 : 0x4d2f1a,
+        roughness: 0.64,
+        metalness: 0.05,
+      }),
+      checkeredWoodMat: new THREE.MeshStandardMaterial({
+        map: woodTex,
+        bumpMap: checkBump,
+        bumpScale: 0.018,
+        color: woodTex ? 0x7e573a : 0x3f2716,
+        roughness: 0.72,
+        metalness: 0.04,
+      }),
+      gunmetalMat: new THREE.MeshStandardMaterial({
+        bumpMap: metalBump,
+        bumpScale: 0.008,
+        color: 0x424a53,
+        roughness: 0.34,
+        metalness: 0.56,
+      }),
+      darkSteelMat: new THREE.MeshStandardMaterial({
+        bumpMap: metalBump,
+        bumpScale: 0.007,
+        color: 0x2a2f35,
+        roughness: 0.44,
+        metalness: 0.5,
+      }),
+      polishedSteelMat: new THREE.MeshStandardMaterial({
+        bumpMap: metalBump,
+        bumpScale: 0.004,
+        color: 0x8f98a2,
+        roughness: 0.22,
+        metalness: 0.66,
+      }),
+      boreMat: new THREE.MeshStandardMaterial({
+        color: 0x090a0c,
+        roughness: 0.95,
+        metalness: 0.1,
+      }),
+      brassMat: new THREE.MeshStandardMaterial({
+        bumpMap: metalBump,
+        bumpScale: 0.004,
+        color: 0xd9b256,
+        roughness: 0.26,
+        metalness: 0.66,
+      }),
+      copperMat: new THREE.MeshStandardMaterial({
+        bumpMap: metalBump,
+        bumpScale: 0.003,
+        color: 0xc97440,
+        roughness: 0.28,
+        metalness: 0.66,
+      }),
+      handMat: new THREE.MeshStandardMaterial({
+        bumpMap: leatherBump,
+        bumpScale: 0.015,
+        color: 0x4d3423, // Worn dark brown WW1 leather trench gloves
+        roughness: 0.66,
+        metalness: 0.08,
+      }),
+      cuffMat: new THREE.MeshStandardMaterial({
+        bumpMap: leatherBump,
+        bumpScale: 0.014,
+        color: 0x382417,
+        roughness: 0.72,
+        metalness: 0.06,
+      }),
+      sleeveMat,
+    };
+  }
 
-    // Upper handguard
-    const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.022, 0.44), darkWoodMat);
-    handguard.position.set(0, 0.056, -0.34);
-    g.add(handguard);
+  // Sculpted multi-part leather-gloved hand (palm + 4 articulated fingers + opposable thumb + leather cuff)
+  _buildGlovedHand(handMat, cuffMat, style = 'forend') {
+    const h = new THREE.Group();
 
-    // Buttstock & wrist sloping back toward shoulder
-    const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.048, 0.2), woodMat);
-    wrist.position.set(0, 0.0, 0.07);
-    wrist.rotation.x = 0.24;
+    if (style === 'forend') {
+      // Left hand cradling the underside of a rifle or SMG forend
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.026, 0.072), handMat);
+      palm.position.set(0, -0.016, 0.004);
+      h.add(palm);
+
+      const outerSide = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.072, 8), handMat);
+      outerSide.rotation.x = Math.PI / 2;
+      outerSide.position.set(-0.026, -0.006, 0.004);
+      h.add(outerSide);
+
+      // 4 curled leather fingers wrapping up the right side of the forend
+      for (let i = 0; i < 4; i++) {
+        const fz = -0.024 + i * 0.016;
+        const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.0072, 0.0078, 0.044, 7), handMat);
+        finger.position.set(0.027, 0.002, fz);
+        finger.rotation.z = 0.14;
+        h.add(finger);
+
+        const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 6), handMat);
+        knuckle.position.set(0.024, -0.016, fz);
+        h.add(knuckle);
+      }
+
+      // Opposable thumb resting along the upper-left wood groove
+      const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.0082, 0.0095, 0.046, 7), handMat);
+      thumb.rotation.set(Math.PI * 0.44, 0, -0.25);
+      thumb.position.set(-0.029, 0.012, -0.018);
+      h.add(thumb);
+
+      // Stitched leather glove wrist cuff
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.033, 0.034, 10), cuffMat);
+      cuff.rotation.set(Math.PI * 0.42, -0.26, 0);
+      cuff.position.set(-0.018, -0.026, 0.052);
+      h.add(cuff);
+    } else if (style === 'revolver') {
+      // Right gloved hand gripping checkered bird's-head revolver butt
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.064, 0.042), handMat);
+      palm.position.set(0.014, -0.004, 0.018);
+      palm.rotation.x = 0.3;
+      h.add(palm);
+
+      // 3 lower fingers wrapped tightly around front strap of grip
+      for (let i = 0; i < 3; i++) {
+        const fy = -0.006 - i * 0.016;
+        const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.0072, 0.0078, 0.044, 7), handMat);
+        finger.rotation.z = Math.PI / 2;
+        finger.position.set(0.0, fy, -0.016 + i * 0.006);
+        h.add(finger);
+      }
+
+      // Trigger finger reaching cleanly forward into the trigger guard
+      const trigFinger = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0072, 0.046, 7), handMat);
+      trigFinger.rotation.x = Math.PI * 0.5;
+      trigFinger.rotation.y = 0.14;
+      trigFinger.position.set(0.018, 0.018, -0.028);
+      h.add(trigFinger);
+
+      // Thumb curled up left side of frame near hammer spur
+      const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.0082, 0.0096, 0.044, 7), handMat);
+      thumb.rotation.set(Math.PI * 0.38, -0.22, 0.25);
+      thumb.position.set(-0.022, 0.028, -0.004);
+      h.add(thumb);
+
+      // Leather cuff & wrist collar
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.036, 10), cuffMat);
+      cuff.rotation.x = Math.PI * 0.4;
+      cuff.position.set(0.012, -0.024, 0.056);
+      h.add(cuff);
+    } else {
+      // Spade-grip gunner hand ('spadeL' or 'spadeR')
+      const s = style === 'spadeL' ? -1 : 1;
+      const palm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.020, 0.066, 10), handMat);
+      palm.scale.set(0.85, 1.0, 1.25);
+      palm.position.set(s * 0.013, -0.002, 0.006);
+      h.add(palm);
+
+      // 4 wrapped fingers hugging front of walnut spade grip
+      for (let i = 0; i < 4; i++) {
+        const fy = 0.021 - i * 0.0145;
+        const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.0072, 0.0078, 0.036, 7), handMat);
+        finger.rotation.z = Math.PI / 2;
+        finger.position.set(0, fy, -0.014);
+        h.add(finger);
+      }
+
+      // Thumb angled inward resting neatly on the brass butterfly trigger!
+      const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.0078, 0.0088, 0.036, 7), handMat);
+      thumb.rotation.z = s * 1.18;
+      thumb.rotation.y = -s * 0.28;
+      thumb.position.set(-s * 0.016, 0.021, 0.008);
+      h.add(thumb);
+
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.033, 0.034, 10), cuffMat);
+      cuff.rotation.set(Math.PI * 0.44, -s * 0.2, 0);
+      cuff.position.set(s * 0.02, -0.016, 0.046);
+      h.add(cuff);
+    }
+
+    return h;
+  }
+
+  // High-Detail WW1 Bolt-Action Service Rifle (SMLE Mk III / M1903 Springfield)
+  _buildSMLE() {
+    const g = new THREE.Group();
+    const {
+      woodMat,
+      darkWoodMat,
+      checkeredWoodMat,
+      gunmetalMat,
+      darkSteelMat,
+      polishedSteelMat,
+      boreMat,
+      brassMat,
+      handMat,
+      cuffMat,
+      sleeveMat,
+    } = this._makeGunMaterials();
+
+    // === 1. SCULPTED OILED-WALNUT FULL STOCK ===
+    // Main forend bed tapering forward toward blunt SMLE nosecap
+    const forendRear = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.052, 0.34), woodMat);
+    forendRear.position.set(0, 0.021, -0.18);
+    g.add(forendRear);
+
+    const forendFront = new THREE.Mesh(new THREE.BoxGeometry(0.041, 0.046, 0.30), woodMat);
+    forendFront.position.set(0, 0.026, -0.49);
+    g.add(forendFront);
+
+    // Machined side finger grooves recessed along forend flanks
+    for (const sx of [-0.0235, 0.0235]) {
+      const groove = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.014, 0.22), darkWoodMat);
+      groove.position.set(sx, 0.028, -0.25);
+      g.add(groove);
+    }
+
+    // Two-piece contoured upper wooden handguards with rounded top crown
+    const rearGuard = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.021, 0.019, 0.19, 10, 1, false, Math.PI * 0.5, Math.PI),
+      darkWoodMat
+    );
+    rearGuard.rotation.x = Math.PI / 2;
+    rearGuard.position.set(0, 0.046, -0.25);
+    g.add(rearGuard);
+
+    const frontGuard = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.019, 0.017, 0.24, 10, 1, false, Math.PI * 0.5, Math.PI),
+      darkWoodMat
+    );
+    frontGuard.rotation.x = Math.PI / 2;
+    frontGuard.position.set(0, 0.047, -0.49);
+    g.add(frontGuard);
+
+    // Ergonomic checkered pistol-grip wrist + steel wrist socket band
+    const wristCollar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.052, 0.024), darkSteelMat);
+    wristCollar.position.set(0, 0.018, 0.032);
+    g.add(wristCollar);
+
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.022, 0.17, 10), checkeredWoodMat);
+    wrist.rotation.x = Math.PI / 2 + 0.28;
+    wrist.scale.set(0.95, 1, 1.15);
+    wrist.position.set(0, -0.002, 0.105);
     g.add(wrist);
 
-    const butt = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.088, 0.26), darkWoodMat);
-    butt.position.set(0, -0.045, 0.24);
-    butt.rotation.x = 0.14;
-    g.add(butt);
+    // Contoured walnut buttstock with raised cheek comb & brass buttplate!
+    const buttBody = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.088, 0.24), woodMat);
+    buttBody.position.set(0, -0.044, 0.25);
+    buttBody.rotation.x = 0.14;
+    g.add(buttBody);
 
-    // Steel barrel extending slightly past nosecap
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.74, 10), gunmetalMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.055, -0.36);
-    g.add(barrel);
+    const cheekComb = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.22, 10), darkWoodMat);
+    cheekComb.rotation.x = Math.PI / 2 + 0.12;
+    cheekComb.position.set(0, -0.005, 0.255);
+    g.add(cheekComb);
 
-    // Receiver body & protruding 10-rd-style box magazine
-    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.042, 0.18), gunmetalMat);
-    receiver.position.set(0, 0.052, -0.02);
-    g.add(receiver);
+    const buttPlate = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.094, 0.012), brassMat);
+    buttPlate.position.set(0, -0.058, 0.372);
+    buttPlate.rotation.x = 0.12;
+    g.add(buttPlate);
 
-    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.058, 0.085), gunmetalMat);
-    mag.position.set(0, -0.012, -0.05);
-    g.add(mag);
+    // === 2. STEPPED BLUED BARREL, NOSECAP & BAYONET LUG ===
+    const barrelRear = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.0155, 0.42, 12), gunmetalMat);
+    barrelRear.rotation.x = Math.PI / 2;
+    barrelRear.position.set(0, 0.055, -0.26);
+    g.add(barrelRear);
 
-    // Brass barrel bands & iconic blunt SMLE nosecap
+    const barrelFront = new THREE.Mesh(new THREE.CylinderGeometry(0.0108, 0.0128, 0.34, 12), gunmetalMat);
+    barrelFront.rotation.x = Math.PI / 2;
+    barrelFront.position.set(0, 0.055, -0.58);
+    g.add(barrelFront);
+
+    // Recessed dark rifle bore at muzzle crown
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.0068, 0.0068, 0.012, 10), boreMat);
+    bore.rotation.x = Math.PI / 2;
+    bore.position.set(0, 0.055, -0.748);
+    g.add(bore);
+
+    // Mid-barrel gleaming brass band + tightening screw + lower sling swivel loop
     const bandMid = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.062, 0.024), brassMat);
     bandMid.position.set(0, 0.036, -0.36);
     g.add(bandMid);
 
-    const nosecap = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.064, 0.048), gunmetalMat);
-    nosecap.position.set(0, 0.042, -0.63);
+    const bandScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.052, 6), polishedSteelMat);
+    bandScrew.rotation.z = Math.PI / 2;
+    bandScrew.position.set(0, 0.014, -0.36);
+    g.add(bandScrew);
+
+    const frontSwivel = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.0024, 6, 10), darkSteelMat);
+    frontSwivel.rotation.y = Math.PI / 2;
+    frontSwivel.position.set(0, -0.004, -0.36);
+    g.add(frontSwivel);
+
+    // Iconic blunt SMLE Mk III steel nosecap + under-barrel bayonet boss & piling swivel!
+    const nosecap = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.062, 0.054), darkSteelMat);
+    nosecap.position.set(0, 0.041, -0.642);
     g.add(nosecap);
 
-    // Trigger guard
-    const tGuard = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.028, 0.075), gunmetalMat);
-    tGuard.position.set(0, -0.015, 0.03);
-    g.add(tGuard);
+    const noseCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.028, 10), gunmetalMat);
+    noseCollar.rotation.x = Math.PI / 2;
+    noseCollar.position.set(0, 0.055, -0.665);
+    g.add(noseCollar);
 
-    // === IRON SIGHTS (Aligned at local y = 0.092, x = 0!) ===
-    // Rear sight base & U-notch ears
-    const rearBase = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.014, 0.042), gunmetalMat);
-    rearBase.position.set(0, 0.072, -0.14);
-    g.add(rearBase);
+    const bayonetLug = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0085, 0.058, 8), darkSteelMat);
+    bayonetLug.rotation.x = Math.PI / 2;
+    bayonetLug.position.set(0, 0.024, -0.688);
+    g.add(bayonetLug);
 
-    const rearEarL = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.018, 0.016), gunmetalMat);
-    rearEarL.position.set(-0.011, 0.085, -0.13);
+    // === 3. MACHINED RECEIVER, CHARGER BRIDGE, BOX MAG & CURVED TRIGGER ===
+    const receiverBase = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.04, 0.20), gunmetalMat);
+    receiverBase.position.set(0, 0.048, -0.03);
+    g.add(receiverBase);
+
+    // Receiver front chamber ring
+    const receiverRing = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.046, 12), gunmetalMat);
+    receiverRing.rotation.x = Math.PI / 2;
+    receiverRing.position.set(0, 0.054, -0.115);
+    g.add(receiverRing);
+
+    // Open ejection recess + gleaming brass .303 cartridge seated in the chamber!
+    const breechRecess = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.016, 0.072), boreMat);
+    breechRecess.position.set(0.004, 0.064, -0.042);
+    g.add(breechRecess);
+
+    const chamberRound = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0052, 0.056, 8), brassMat);
+    chamberRound.rotation.x = Math.PI / 2;
+    chamberRound.position.set(0.002, 0.059, -0.045);
+    g.add(chamberRound);
+
+    // Authentic SMLE arched stripper-clip charger guide bridge over receiver rear!
+    const chargerBridge = new THREE.Mesh(new THREE.TorusGeometry(0.017, 0.0045, 6, 12, Math.PI), darkSteelMat);
+    chargerBridge.position.set(0, 0.062, 0.012);
+    g.add(chargerBridge);
+
+    // Protruding 10-round double-stack box magazine with beveled floorplate & catch
+    const magBody = new THREE.Mesh(new THREE.BoxGeometry(0.031, 0.056, 0.084), darkSteelMat);
+    magBody.position.set(0, -0.012, -0.052);
+    magBody.rotation.x = -0.06;
+    g.add(magBody);
+
+    const magFloor = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.008, 0.088), gunmetalMat);
+    magFloor.position.set(0, -0.041, -0.054);
+    g.add(magFloor);
+
+    // Curved trigger guard loop + polished curved trigger!
+    const tGuardBow = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0042, 6, 14, Math.PI), darkSteelMat);
+    tGuardBow.rotation.set(Math.PI, Math.PI / 2, 0);
+    tGuardBow.scale.set(1.45, 0.9, 1);
+    tGuardBow.position.set(0, -0.004, 0.028);
+    g.add(tGuardBow);
+
+    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.022, 0.007), polishedSteelMat);
+    trigger.position.set(0, -0.013, 0.032);
+    trigger.rotation.x = 0.25;
+    g.add(trigger);
+
+    // === 4. GRADUATED TANGENT REAR SIGHT & CHAMFERED FRONT SIGHT (Aligned at y = 0.092, x = 0!) ===
+    const rearRamp = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.014, 0.056), darkSteelMat);
+    rearRamp.position.set(0, 0.071, -0.155);
+    g.add(rearRamp);
+
+    const sightSlide = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.007, 0.014), polishedSteelMat);
+    sightSlide.position.set(0, 0.079, -0.152);
+    g.add(sightSlide);
+
+    const rearEarL = new THREE.Mesh(new THREE.BoxGeometry(0.0075, 0.019, 0.018), darkSteelMat);
+    rearEarL.position.set(-0.011, 0.084, -0.132);
     g.add(rearEarL);
 
-    const rearEarR = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.018, 0.016), gunmetalMat);
-    rearEarR.position.set(0.011, 0.085, -0.13);
+    const rearEarR = new THREE.Mesh(new THREE.BoxGeometry(0.0075, 0.019, 0.018), darkSteelMat);
+    rearEarR.position.set(0.011, 0.084, -0.132);
     g.add(rearEarR);
 
-    // Front sight blade post (tip sits right at y = 0.092!) + protective SMLE ears
-    const frontPost = new THREE.Mesh(new THREE.BoxGeometry(0.0036, 0.022, 0.008), gunmetalMat);
-    frontPost.position.set(0, 0.081, -0.64);
+    // Front sight ramp block + crisp post (tip sits right at y = 0.092!) + protective SMLE ears
+    const frontRamp = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.011, 0.028), darkSteelMat);
+    frontRamp.position.set(0, 0.070, -0.642);
+    g.add(frontRamp);
+
+    const frontPost = new THREE.Mesh(new THREE.BoxGeometry(0.0036, 0.021, 0.008), darkSteelMat);
+    frontPost.position.set(0, 0.081, -0.642);
     g.add(frontPost);
 
-    // Subtle ivory/brass tip highlight on front post so aiming in foggy trenches stays crisp
     const frontTip = new THREE.Mesh(
       new THREE.BoxGeometry(0.0038, 0.004, 0.009),
       new THREE.MeshBasicMaterial({ color: 0xe8d9ad })
     );
-    frontTip.position.set(0, 0.090, -0.64);
+    frontTip.position.set(0, 0.090, -0.642);
     g.add(frontTip);
 
-    const frontEarL = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.026, 0.02), gunmetalMat);
-    frontEarL.position.set(-0.014, 0.082, -0.64);
+    const frontEarL = new THREE.Mesh(new THREE.BoxGeometry(0.0048, 0.027, 0.024), gunmetalMat);
+    frontEarL.position.set(-0.014, 0.082, -0.642);
     frontEarL.rotation.z = 0.14;
     g.add(frontEarL);
 
-    const frontEarR = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.026, 0.02), gunmetalMat);
-    frontEarR.position.set(0.014, 0.082, -0.64);
+    const frontEarR = new THREE.Mesh(new THREE.BoxGeometry(0.0048, 0.027, 0.024), gunmetalMat);
+    frontEarR.position.set(0.014, 0.082, -0.642);
     frontEarR.rotation.z = -0.14;
     g.add(frontEarR);
 
-    // === ANIMATED BOLT ASSEMBLY ===
+    // === 5. ANIMATED POLISHED STEEL BOLT ASSEMBLY (Rest z MUST stay 0.0!) ===
     const boltPivot = new THREE.Group();
     boltPivot.position.set(0, 0.06, 0.0);
-    const boltBody = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.11, 8), gunmetalMat);
+
+    const boltBody = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.0105, 0.125, 10), polishedSteelMat);
     boltBody.rotation.x = Math.PI / 2;
+    boltBody.position.z = -0.008;
     boltPivot.add(boltBody);
 
-    const boltStem = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.048, 6), gunmetalMat);
-    boltStem.rotation.z = Math.PI / 2;
-    boltStem.position.set(0.024, -0.004, 0.025);
-    boltPivot.add(boltStem);
+    // Rear serrated cocking piece & shroud cap
+    const cockingPiece = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.012, 0.032, 10), darkSteelMat);
+    cockingPiece.rotation.x = Math.PI / 2;
+    cockingPiece.position.z = 0.064;
+    boltPivot.add(cockingPiece);
 
-    const boltKnob = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), gunmetalMat);
-    boltKnob.position.set(0.048, -0.01, 0.025);
+    const cockingPin = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.006, 0.014, 8), polishedSteelMat);
+    cockingPin.rotation.x = Math.PI / 2;
+    cockingPin.position.z = 0.082;
+    boltPivot.add(cockingPin);
+
+    // Swept bolt handle stem + turned steel bolt ball knob
+    const boltStem1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0052, 0.032, 8), polishedSteelMat);
+    boltStem1.rotation.z = Math.PI / 2 + 0.18;
+    boltStem1.position.set(0.021, -0.003, 0.026);
+    boltPivot.add(boltStem1);
+
+    const boltStem2 = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.0042, 0.026, 8), polishedSteelMat);
+    boltStem2.rotation.z = Math.PI / 2 + 0.72;
+    boltStem2.position.set(0.041, -0.014, 0.028);
+    boltPivot.add(boltStem2);
+
+    const boltKnob = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 10, 10), polishedSteelMat);
+    boltKnob.position.set(0.052, -0.024, 0.029);
     boltPivot.add(boltKnob);
     g.add(boltPivot);
 
-    // Supporting left hand & khaki cuff holding forend
-    const leftHand = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.052, 0.085), handMat);
-    leftHand.position.set(-0.012, -0.004, -0.34);
+    // === 6. SCULPTED LEATHER-GLOVED LEFT HAND & WOOL TUNIC SLEEVE ===
+    const leftHand = this._buildGlovedHand(handMat, cuffMat, 'forend');
+    leftHand.position.set(-0.004, 0.002, -0.32);
     g.add(leftHand);
 
-    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.072, 0.34), sleeveMat);
-    leftArm.position.set(-0.095, -0.105, -0.16);
-    leftArm.rotation.set(0.32, -0.36, 0.2);
+    const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.034, 0.34, 10), sleeveMat);
+    leftArm.position.set(-0.092, -0.098, -0.14);
+    leftArm.rotation.set(Math.PI / 2 + 0.32, 0, 0.36);
     g.add(leftArm);
 
-    // Muzzle & ejection port reference anchors
     const muzzleAnchor = new THREE.Object3D();
-    muzzleAnchor.position.set(0, 0.056, -0.76);
+    muzzleAnchor.position.set(0, 0.056, -0.77);
     g.add(muzzleAnchor);
 
     const ejectAnchor = new THREE.Object3D();
-    ejectAnchor.position.set(0.032, 0.064, -0.03);
+    ejectAnchor.position.set(0.034, 0.066, -0.035);
     g.add(ejectAnchor);
 
     this.rifleParts = { boltPivot, muzzleAnchor, ejectAnchor, leftHand };
@@ -324,95 +627,199 @@ export class WeaponSystem {
     this.root.add(g);
   }
 
+  // High-Detail WW1 Top-Break Heavy Service Revolver (Webley Mk VI / Colt M1917)
   _buildWebley() {
     const g = new THREE.Group();
+    const {
+      checkeredWoodMat,
+      gunmetalMat,
+      darkSteelMat,
+      polishedSteelMat,
+      boreMat,
+      brassMat,
+      copperMat,
+      handMat,
+      cuffMat,
+      sleeveMat,
+    } = this._makeGunMaterials();
 
-    const gunmetalMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.gunmetalBump || null,
-      bumpScale: 0.006,
-      color: 0x2f3338,
-      roughness: 0.32,
-      metalness: 0.88,
-      envMapIntensity: 1.3,
-    });
-    const gripMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.leatherBump || null,
-      bumpScale: 0.014,
-      color: 0x2b221b,
-      roughness: 0.78,
-    });
-    const handMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.leatherBump || null,
-      bumpScale: 0.012,
-      color: 0x4b3322,
-      roughness: 0.68,
-      metalness: 0.08,
-    });
-    const sleeveMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.woolBump || null,
-      bumpScale: 0.015,
-      color: 0x675b42,
-      roughness: 0.92,
-    });
-    this.sleeveMaterials.push(sleeveMat);
+    // === 1. CHECKERED BIRD'S-HEAD GRIP + STEEL BACKSTRAP + BRASS LANYARD RING ===
+    const gripCore = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.112, 0.048), darkSteelMat);
+    gripCore.position.set(0, -0.036, 0.042);
+    gripCore.rotation.x = 0.34;
+    g.add(gripCore);
 
-    // Grip & frame
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.11, 0.052), gripMat);
-    grip.position.set(0, -0.035, 0.04);
-    grip.rotation.x = 0.34;
-    g.add(grip);
+    // Flared contoured checkered walnut grip panels on both sides
+    for (const sx of [-0.015, 0.015]) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.104, 0.044), checkeredWoodMat);
+      panel.position.set(sx, -0.037, 0.041);
+      panel.rotation.x = 0.34;
+      g.add(panel);
 
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.058, 0.13), gunmetalMat);
-    frame.position.set(0, 0.025, -0.02);
-    g.add(frame);
+      const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.003, 8), brassMat);
+      medallion.rotation.z = Math.PI / 2;
+      medallion.position.set(sx + (sx > 0 ? 0.0042 : -0.0042), -0.032, 0.042);
+      g.add(medallion);
+    }
 
-    // Fluted 6-shot cylinder
-    const cylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.062, 12), gunmetalMat);
-    cylinder.rotation.x = Math.PI / 2;
-    cylinder.position.set(0, 0.042, -0.045);
+    // Iconic WW1 brass lanyard loop at butt heel
+    const lanyardCap = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.01, 0.05), darkSteelMat);
+    lanyardCap.position.set(0, -0.088, 0.062);
+    lanyardCap.rotation.x = 0.34;
+    g.add(lanyardCap);
+
+    const lanyardRing = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.0024, 6, 12), brassMat);
+    lanyardRing.rotation.y = Math.PI / 2;
+    lanyardRing.position.set(0, -0.098, 0.068);
+    g.add(lanyardRing);
+
+    // === 2. SCULPTED SOLID STEEL FRAME, TOP-BREAK STIRRUP & CURVED TRIGGER GUARD ===
+    const lowerFrame = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.044, 0.135), gunmetalMat);
+    lowerFrame.position.set(0, 0.016, -0.025);
+    g.add(lowerFrame);
+
+    // Recoil shield behind the 6-shot cylinder
+    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.018, 12), gunmetalMat);
+    shield.rotation.x = Math.PI / 2;
+    shield.position.set(0, 0.043, -0.004);
+    g.add(shield);
+
+    // Top-break top strap bridging over the cylinder
+    const topStrap = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.012, 0.102), darkSteelMat);
+    topStrap.position.set(0, 0.075, -0.046);
+    g.add(topStrap);
+
+    // Top-break stirrup latch lever on left side of recoil shield
+    const stirrupLatch = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.024, 0.032), polishedSteelMat);
+    stirrupLatch.position.set(-0.018, 0.066, -0.008);
+    g.add(stirrupLatch);
+
+    // Barrel hinge knuckle under front frame
+    const hingePin = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.036, 10), darkSteelMat);
+    hingePin.rotation.z = Math.PI / 2;
+    hingePin.position.set(0, 0.022, -0.096);
+    g.add(hingePin);
+
+    // Curved trigger guard bow + curved polished trigger
+    const tGuard = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.0042, 6, 14, Math.PI), darkSteelMat);
+    tGuard.rotation.set(Math.PI, Math.PI / 2, 0);
+    tGuard.scale.set(1.25, 0.95, 1);
+    tGuard.position.set(0, -0.002, -0.022);
+    g.add(tGuard);
+
+    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.022, 0.007), polishedSteelMat);
+    trigger.position.set(0, -0.009, -0.018);
+    trigger.rotation.x = 0.28;
+    g.add(trigger);
+
+    // === 3. TRUE 6-CHAMBER FLUTED CYLINDER WITH VISIBLE BRASS CARTRIDGE RIMS! ===
+    // Built along local Z axis so `cylinder.rotation.z += Math.PI / 3` indexes cleanly on every shot!
+    const cylinder = new THREE.Group();
+    cylinder.position.set(0, 0.043, -0.048);
+
+    const cylCore = new THREE.Mesh(new THREE.CylinderGeometry(0.0275, 0.0275, 0.062, 18), gunmetalMat);
+    cylCore.rotation.x = Math.PI / 2;
+    cylinder.add(cylCore);
+
+    // 6 machined dark flutes + 6 gleaming .455/.45 brass cartridge rims & copper primers peeking at rear!
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const fluteAng = ang + Math.PI / 6;
+      const flute = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.046, 6), darkSteelMat);
+      flute.rotation.x = Math.PI / 2;
+      flute.position.set(Math.cos(fluteAng) * 0.0255, Math.sin(fluteAng) * 0.0255, -0.002);
+      cylinder.add(flute);
+
+      const cx = Math.cos(ang) * 0.0155;
+      const cy = Math.sin(ang) * 0.0155;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.0068, 0.0068, 0.004, 8), brassMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(cx, cy, 0.0315);
+      cylinder.add(rim);
+
+      const primer = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 0.0048, 6), copperMat);
+      primer.rotation.x = Math.PI / 2;
+      primer.position.set(cx, cy, 0.0322);
+      cylinder.add(primer);
+    }
+
+    // Center extraction star ratchet hub
+    const cylPin = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.068, 8), polishedSteelMat);
+    cylPin.rotation.x = Math.PI / 2;
+    cylinder.add(cylPin);
     g.add(cylinder);
 
-    // Top-break octagonal barrel & rib
-    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.034, 0.21), gunmetalMat);
-    barrel.position.set(0, 0.052, -0.18);
+    // === 4. TAPERED OCTAGONAL RIBBED BARREL + UNDERLUG + HOLLOW BORE ===
+    const barrelGeo = new THREE.CylinderGeometry(0.0135, 0.0165, 0.21, 8);
+    barrelGeo.rotateY(Math.PI / 8); // Align octagonal flats cleanly horizontal/vertical BEFORE tipping along -Z!
+    const barrel = new THREE.Mesh(barrelGeo, gunmetalMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.055, -0.19);
     g.add(barrel);
 
-    // Hammer
-    const hammer = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.028, 0.024), gunmetalMat);
-    hammer.position.set(0, 0.064, 0.036);
-    hammer.rotation.x = -0.35;
+    // Full-length top sight rib & under-barrel extractor lug/rod
+    const topRib = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.009, 0.205), darkSteelMat);
+    topRib.position.set(0, 0.069, -0.188);
+    g.add(topRib);
+
+    const underLug = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.145), darkSteelMat);
+    underLug.position.set(0, 0.038, -0.16);
+    g.add(underLug);
+
+    const ejectorRod = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0038, 0.12, 8), polishedSteelMat);
+    ejectorRod.rotation.x = Math.PI / 2;
+    ejectorRod.position.set(0, 0.034, -0.22);
+    g.add(ejectorRod);
+
+    // Recessed dark .455 muzzle bore
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.0082, 0.0082, 0.012, 10), boreMat);
+    bore.rotation.x = Math.PI / 2;
+    bore.position.set(0, 0.055, -0.294);
+    g.add(bore);
+
+    // === 5. SCULPTED SPURRED HAMMER ===
+    const hammer = new THREE.Group();
+    hammer.position.set(0, 0.052, 0.018);
+    const hammerBody = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.028, 0.018), polishedSteelMat);
+    hammerBody.position.set(0, 0.008, 0.008);
+    hammerBody.rotation.x = -0.35;
+    hammer.add(hammerBody);
+    const hammerSpur = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.007, 0.018), darkSteelMat);
+    hammerSpur.position.set(0, 0.022, 0.021);
+    hammerSpur.rotation.x = 0.25;
+    hammer.add(hammerSpur);
     g.add(hammer);
 
-    // Iron sights aligned to local y = 0.088, x = 0
-    const rearL = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.014, 0.012), gunmetalMat);
-    rearL.position.set(-0.009, 0.081, -0.005);
+    // === 6. CRISP IRON SIGHTS (Aligned at local y = 0.088, x = 0!) ===
+    const rearL = new THREE.Mesh(new THREE.BoxGeometry(0.0075, 0.013, 0.014), darkSteelMat);
+    rearL.position.set(-0.009, 0.081, -0.004);
     g.add(rearL);
-    const rearR = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.014, 0.012), gunmetalMat);
-    rearR.position.set(0.009, 0.081, -0.005);
+    const rearR = new THREE.Mesh(new THREE.BoxGeometry(0.0075, 0.013, 0.014), darkSteelMat);
+    rearR.position.set(0.009, 0.081, -0.004);
     g.add(rearR);
 
-    const frontBlade = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.02, 0.016), gunmetalMat);
-    frontBlade.position.set(0, 0.078, -0.275);
+    const frontBlade = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.018, 0.022), darkSteelMat);
+    frontBlade.position.set(0, 0.079, -0.278);
     g.add(frontBlade);
     const frontTip = new THREE.Mesh(
       new THREE.BoxGeometry(0.0042, 0.004, 0.012),
       new THREE.MeshBasicMaterial({ color: 0xe8d9ad })
     );
-    frontTip.position.set(0, 0.086, -0.275);
+    frontTip.position.set(0, 0.086, -0.278);
     g.add(frontTip);
 
-    // Right hand & wrist holding revolver
-    const rightHand = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.064, 0.068), handMat);
-    rightHand.position.set(0.004, -0.03, 0.048);
+    // === 7. SCULPTED LEATHER-GLOVED RIGHT HAND & WOOL SLEEVE ===
+    const rightHand = this._buildGlovedHand(handMat, cuffMat, 'revolver');
+    rightHand.position.set(0, -0.024, 0.036);
     g.add(rightHand);
 
-    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.068, 0.3), sleeveMat);
-    rightArm.position.set(0.035, -0.095, 0.2);
-    rightArm.rotation.x = 0.35;
+    const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.032, 0.30, 10), sleeveMat);
+    rightArm.position.set(0.032, -0.095, 0.20);
+    rightArm.rotation.x = Math.PI / 2 + 0.35;
     g.add(rightArm);
 
     const muzzleAnchor = new THREE.Object3D();
-    muzzleAnchor.position.set(0, 0.056, -0.3);
+    muzzleAnchor.position.set(0, 0.055, -0.31);
     g.add(muzzleAnchor);
 
     this.revolverParts = { cylinder, hammer, muzzleAnchor };
@@ -420,57 +827,39 @@ export class WeaponSystem {
     this.root.add(g);
   }
 
-  // Iconic 1918 WW1 MP 18 Trench SMG (perforated cooling shroud + left-side 32rd magazine!)
+  // High-Detail 1918 Bergmann MP 18.I Trench SMG (Perforated Cooling Shroud + Angled Side 32rd Mag!)
   _buildSMG() {
     const g = new THREE.Group();
+    const {
+      woodMat,
+      darkWoodMat,
+      checkeredWoodMat,
+      gunmetalMat,
+      darkSteelMat,
+      polishedSteelMat,
+      boreMat,
+      brassMat,
+      handMat,
+      cuffMat,
+      sleeveMat,
+    } = this._makeGunMaterials();
 
-    const woodMat = new THREE.MeshStandardMaterial({
-      map: this.textures?.woodGrain || null,
-      color: this.textures?.woodGrain ? 0xffffff : 0x623f24,
-      roughness: 0.68,
-    });
-    const gunmetalMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.gunmetalBump || null,
-      bumpScale: 0.006,
-      color: 0x2c3035,
-      roughness: 0.36,
-      metalness: 0.85,
-      envMapIntensity: 1.25,
-    });
-    const darkHoleMat = new THREE.MeshStandardMaterial({
-      color: 0x101214,
-      roughness: 0.9,
-    });
-    const magMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.gunmetalBump || null,
-      bumpScale: 0.005,
-      color: 0x24272b,
-      roughness: 0.4,
-      metalness: 0.82,
-    });
-    const sleeveMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.woolBump || null,
-      bumpScale: 0.015,
-      color: 0x675b42,
-      roughness: 0.92,
-    });
-    this.sleeveMaterials.push(sleeveMat);
-    const handMat = new THREE.MeshStandardMaterial({
-      bumpMap: this.textures?.leatherBump || null,
-      bumpScale: 0.012,
-      color: 0x4b3322,
-      roughness: 0.68,
-      metalness: 0.08,
-    });
-
-    // Wooden carbine stock & lower receiver cradle
-    const foreStock = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.052, 0.30), woodMat);
-    foreStock.position.set(0, 0.015, -0.14);
+    // === 1. SCULPTED WALNUT CARBINE STOCK & CURVED TRIGGER GUARD ===
+    const foreStock = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.052, 0.31), woodMat);
+    foreStock.position.set(0, 0.015, -0.145);
     g.add(foreStock);
 
-    const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.048, 0.16), woodMat);
-    wrist.position.set(0, -0.008, 0.07);
-    wrist.rotation.x = 0.25;
+    // Side grip grooves along wooden forend cradle
+    for (const sx of [-0.0245, 0.0245]) {
+      const groove = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.014, 0.17), darkWoodMat);
+      groove.position.set(sx, 0.018, -0.18);
+      g.add(groove);
+    }
+
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.022, 0.16, 10), checkeredWoodMat);
+    wrist.rotation.x = Math.PI / 2 + 0.27;
+    wrist.scale.set(0.95, 1, 1.15);
+    wrist.position.set(0, -0.008, 0.072);
     g.add(wrist);
 
     const butt = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.086, 0.22), woodMat);
@@ -478,85 +867,191 @@ export class WeaponSystem {
     butt.rotation.x = 0.14;
     g.add(butt);
 
-    // Heavy tubular steel receiver
-    const receiver = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.28, 12), gunmetalMat);
+    const buttPlate = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.09, 0.011), brassMat);
+    buttPlate.position.set(0, -0.062, 0.332);
+    buttPlate.rotation.x = 0.12;
+    g.add(buttPlate);
+
+    const tGuard = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.004, 6, 14, Math.PI), darkSteelMat);
+    tGuard.rotation.set(Math.PI, Math.PI / 2, 0);
+    tGuard.scale.set(1.35, 0.9, 1);
+    tGuard.position.set(0, -0.012, 0.008);
+    g.add(tGuard);
+
+    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.02, 0.007), polishedSteelMat);
+    trigger.position.set(0, -0.02, 0.01);
+    trigger.rotation.x = 0.22;
+    g.add(trigger);
+
+    // === 2. MACHINED TUBULAR STEEL RECEIVER + MILLED EJECTION SLOT + BOLT ===
+    const receiver = new THREE.Mesh(new THREE.CylinderGeometry(0.0245, 0.0245, 0.28, 16), gunmetalMat);
     receiver.rotation.x = Math.PI / 2;
     receiver.position.set(0, 0.054, -0.11);
     g.add(receiver);
 
-    // Signature perforated cooling barrel shroud!
-    const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 12), gunmetalMat);
-    shroud.rotation.x = Math.PI / 2;
-    shroud.position.set(0, 0.054, -0.37);
-    g.add(shroud);
+    // Rear receiver end-cap with takedown catch button
+    const endCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0265, 0.0265, 0.026, 16), darkSteelMat);
+    endCap.rotation.x = Math.PI / 2;
+    endCap.position.set(0, 0.054, 0.036);
+    g.add(endCap);
 
-    // Cooling vent slots stamped along top & sides of shroud
-    for (let i = 0; i < 6; i++) {
-      const vz = -0.27 - i * 0.036;
-      const ventTop = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.006, 0.02), darkHoleMat);
-      ventTop.position.set(0, 0.074, vz);
-      g.add(ventTop);
-      const ventSide = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.012, 0.018), darkHoleMat);
-      ventSide.position.set(0, 0.054, vz);
-      g.add(ventSide);
-    }
+    const capKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.012, 10), brassMat);
+    capKnob.rotation.x = Math.PI / 2;
+    capKnob.position.set(0, 0.054, 0.053);
+    g.add(capKnob);
 
-    // Inner barrel muzzle protruding slightly past jacket
-    const muzzleBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.08, 10), gunmetalMat);
-    muzzleBarrel.rotation.x = Math.PI / 2;
-    muzzleBarrel.position.set(0, 0.054, -0.52);
-    g.add(muzzleBarrel);
+    // Right-side milled ejection port exposing gleaming polished steel inner bolt!
+    const ejectSlot = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.018, 0.056), boreMat);
+    ejectSlot.position.set(0.022, 0.058, -0.175);
+    g.add(ejectSlot);
 
-    // ICONIC MP 18 SIDE-MOUNTED 32-ROUND STICK MAGAZINE (protruding left!)
-    const magWell = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.036, 0.048), gunmetalMat);
-    magWell.position.set(-0.042, 0.052, -0.21);
-    g.add(magWell);
+    const innerBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.044, 10), polishedSteelMat);
+    innerBolt.rotation.x = Math.PI / 2;
+    innerBolt.position.set(0.010, 0.056, -0.172);
+    g.add(innerBolt);
 
-    const sideMag = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.024, 0.034), magMat);
-    sideMag.position.set(-0.145, 0.052, -0.22);
-    sideMag.rotation.y = 0.08;
-    g.add(sideMag);
+    // Longitudinal bolt-handle track slot on right receiver wall
+    const boltTrack = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.009, 0.11), boreMat);
+    boltTrack.position.set(0.0235, 0.056, -0.068);
+    g.add(boltTrack);
 
-    // Reciprocating right-side charging bolt handle
-    const boltKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.038, 8), gunmetalMat);
-    boltKnob.rotation.z = Math.PI / 2;
-    boltKnob.position.set(0.036, 0.056, -0.08);
+    // Reciprocating right-side charging handle group (rest z = -0.08 preserved for animation!)
+    const boltKnob = new THREE.Group();
+    boltKnob.position.set(0.024, 0.056, -0.08);
+    const chStem = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0048, 0.028, 8), polishedSteelMat);
+    chStem.rotation.z = Math.PI / 2;
+    chStem.position.set(0.012, 0, 0);
+    boltKnob.add(chStem);
+    const chBall = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0075, 0.014, 10), darkSteelMat);
+    chBall.rotation.z = Math.PI / 2;
+    chBall.position.set(0.026, 0, 0);
+    boltKnob.add(chBall);
     g.add(boltKnob);
 
-    // Simple open WW1 SMG iron sights (aligned at local y = 0.088, x = 0)
-    const rearL = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.015, 0.012), gunmetalMat);
-    rearL.position.set(-0.011, 0.082, -0.05);
+    // Brass barrel-to-receiver takedown collar ring
+    const barrelCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.0268, 0.0268, 0.018, 16), brassMat);
+    barrelCollar.rotation.x = Math.PI / 2;
+    barrelCollar.position.set(0, 0.054, -0.252);
+    g.add(barrelCollar);
+
+    // === 3. SIGNATURE PERFORATED COOLING JACKET + INNER BARREL + HOLLOW BORE ===
+    // Inner blued steel barrel running continuously through the jacket to the muzzle
+    const innerBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.013, 0.34, 12), darkSteelMat);
+    innerBarrel.rotation.x = Math.PI / 2;
+    innerBarrel.position.set(0, 0.054, -0.41);
+    g.add(innerBarrel);
+
+    // Outer ventilated air-cooling shroud
+    const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.0235, 0.27, 16), gunmetalMat);
+    shroud.rotation.x = Math.PI / 2;
+    shroud.position.set(0, 0.054, -0.39);
+    g.add(shroud);
+
+    // Front reinforced muzzle collar ring around shroud tip
+    const shroudFrontCap = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.016, 16), darkSteelMat);
+    shroudFrontCap.rotation.x = Math.PI / 2;
+    shroudFrontCap.position.set(0, 0.054, -0.52);
+    g.add(shroudFrontCap);
+
+    // Multi-angle dark oval cooling perforations stamped around the MP 18 barrel shroud!
+    for (let i = 0; i < 6; i++) {
+      const vz = -0.285 - i * 0.039;
+      for (let a = 0; a < 6; a++) {
+        const ang = (a / 6) * Math.PI * 2 + (i % 2) * (Math.PI / 6);
+        const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.0058, 0.0058, 0.005, 8), boreMat);
+        vent.scale.set(1.0, 1.0, 1.65);
+        vent.position.set(Math.cos(ang) * 0.0218, 0.054 + Math.sin(ang) * 0.0218, vz);
+        vent.rotation.z = ang - Math.PI / 2;
+        g.add(vent);
+      }
+    }
+
+    // Hollow 9mm muzzle bore at barrel crown
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.0072, 0.0072, 0.012, 10), boreMat);
+    bore.rotation.x = Math.PI / 2;
+    bore.position.set(0, 0.054, -0.578);
+    g.add(bore);
+
+    // === 4. ICONIC LEFT-SIDE ANGLED 32-ROUND STICK MAGAZINE & MAGWELL ===
+    const magWell = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.038, 0.054), darkSteelMat);
+    magWell.position.set(-0.044, 0.052, -0.205);
+    magWell.rotation.y = 0.08;
+    g.add(magWell);
+
+    // Brass knurled magazine release button on rear of magwell
+    const magRelease = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.012, 8), brassMat);
+    magRelease.rotation.x = Math.PI / 2;
+    magRelease.position.set(-0.046, 0.052, -0.175);
+    g.add(magRelease);
+
+    // Ribbed 32-round side-mounted steel magazine + reinforced floorplate + brass feed lip glint!
+    const sideMagGroup = new THREE.Group();
+    sideMagGroup.position.set(-0.145, 0.052, -0.215);
+    sideMagGroup.rotation.y = 0.09;
+
+    const sideMag = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.024, 0.034), darkSteelMat);
+    sideMagGroup.add(sideMag);
+
+    // Stamped longitudinal strengthening ribs along the magazine casing
+    for (const ry of [-0.0125, 0.0125]) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.003, 0.014), gunmetalMat);
+      rib.position.set(0, ry, 0);
+      sideMagGroup.add(rib);
+    }
+
+    // Thickened magazine base floorplate
+    const magBase = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.028, 0.039), gunmetalMat);
+    magBase.position.set(-0.106, 0, 0);
+    sideMagGroup.add(magBase);
+
+    // Subtle brass 9mm witness dots visible near feed end
+    for (let w = 0; w < 3; w++) {
+      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0028, 0.004, 6), brassMat);
+      dot.position.set(0.045 - w * 0.038, 0.013, 0);
+      sideMagGroup.add(dot);
+    }
+    g.add(sideMagGroup);
+
+    // === 5. CRISP FLIP-UP WW1 SMG IRON SIGHTS (Aligned at local y = 0.088, x = 0!) ===
+    const rearBase = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.01, 0.028), darkSteelMat);
+    rearBase.position.set(0, 0.076, -0.055);
+    g.add(rearBase);
+    const rearL = new THREE.Mesh(new THREE.BoxGeometry(0.0075, 0.014, 0.012), darkSteelMat);
+    rearL.position.set(-0.011, 0.083, -0.05);
     g.add(rearL);
-    const rearR = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.015, 0.012), gunmetalMat);
-    rearR.position.set(0.011, 0.082, -0.05);
+    const rearR = new THREE.Mesh(new THREE.BoxGeometry(0.0075, 0.014, 0.012), darkSteelMat);
+    rearR.position.set(0.011, 0.083, -0.05);
     g.add(rearR);
 
-    const frontPost = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.018, 0.01), gunmetalMat);
-    frontPost.position.set(0, 0.081, -0.49);
+    const frontBase = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.012, 0.022), darkSteelMat);
+    frontBase.position.set(0, 0.074, -0.505);
+    g.add(frontBase);
+    const frontPost = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.016, 0.01), darkSteelMat);
+    frontPost.position.set(0, 0.082, -0.505);
     g.add(frontPost);
     const frontTip = new THREE.Mesh(
       new THREE.BoxGeometry(0.0042, 0.004, 0.01),
       new THREE.MeshBasicMaterial({ color: 0xe8d9ad })
     );
-    frontTip.position.set(0, 0.088, -0.49);
+    frontTip.position.set(0, 0.088, -0.505);
     g.add(frontTip);
 
-    // Supporting left hand gripping the underside of the wooden forend
-    const leftHand = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.052, 0.082), handMat);
-    leftHand.position.set(-0.01, -0.012, -0.22);
+    // === 6. SCULPTED LEATHER-GLOVED LEFT HAND & WOOL SLEEVE ===
+    const leftHand = this._buildGlovedHand(handMat, cuffMat, 'forend');
+    leftHand.position.set(-0.004, -0.004, -0.22);
     g.add(leftHand);
 
-    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.072, 0.30), sleeveMat);
-    leftArm.position.set(-0.095, -0.105, -0.06);
-    leftArm.rotation.set(0.32, -0.36, 0.2);
+    const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.034, 0.30, 10), sleeveMat);
+    leftArm.position.set(-0.092, -0.098, -0.05);
+    leftArm.rotation.set(Math.PI / 2 + 0.32, 0, 0.36);
     g.add(leftArm);
 
     const muzzleAnchor = new THREE.Object3D();
-    muzzleAnchor.position.set(0, 0.054, -0.58);
+    muzzleAnchor.position.set(0, 0.054, -0.60);
     g.add(muzzleAnchor);
 
     const ejectAnchor = new THREE.Object3D();
-    ejectAnchor.position.set(0.035, 0.06, -0.18);
+    ejectAnchor.position.set(0.036, 0.062, -0.175);
     g.add(ejectAnchor);
 
     this.smgParts = { boltKnob, muzzleAnchor, ejectAnchor };
@@ -564,132 +1059,170 @@ export class WeaponSystem {
     this.root.add(g);
   }
 
-  // Iconic High-Caliber Water-Cooled WW1 Heavy Machine Gun (Browning M1917 / MG 08!)
+  // High-Detail Water-Cooled WW1 Heavy Machine Gun Fallback Viewmodel (Browning M1917 / MG 08)
   _buildHMG() {
     const g = new THREE.Group();
+    const {
+      darkWoodMat,
+      gunmetalMat,
+      darkSteelMat,
+      polishedSteelMat,
+      boreMat,
+      brassMat,
+      copperMat,
+      handMat,
+      cuffMat,
+      sleeveMat,
+    } = this._makeGunMaterials();
 
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x2b2f33,
-      roughness: 0.44,
-      metalness: 0.82,
-    });
     const jacketMat = new THREE.MeshStandardMaterial({
-      color: 0x454b47,
-      roughness: 0.5,
-      metalness: 0.72,
+      bumpMap: this.textures?.gunmetalBump || null,
+      bumpScale: 0.008,
+      color: 0x4b534e,
+      roughness: 0.42,
+      metalness: 0.56,
       emissive: 0x000000,
       emissiveIntensity: 0,
     });
-    const brassMat = new THREE.MeshStandardMaterial({
-      color: 0xc59f47,
-      roughness: 0.34,
-      metalness: 0.88,
-    });
     const beltClothMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.woolBump || null,
+      bumpScale: 0.015,
       color: 0x9b8c6b,
       roughness: 0.92,
     });
     const boxMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4436,
-      roughness: 0.78,
-      metalness: 0.25,
-    });
-    const woodGripMat = new THREE.MeshStandardMaterial({
-      color: 0x52341c,
-      roughness: 0.8,
-    });
-    const sleeveMat = new THREE.MeshStandardMaterial({
-      color: 0x675b42,
-      roughness: 0.92,
-    });
-    this.sleeveMaterials.push(sleeveMat);
-    const handMat = new THREE.MeshStandardMaterial({
-      color: 0xc29978,
-      roughness: 0.85,
+      bumpMap: this.textures?.gunmetalBump || null,
+      bumpScale: 0.008,
+      color: 0x3f4a3a,
+      roughness: 0.66,
+      metalness: 0.3,
     });
 
-    // Heavy rectangular steel breech receiver box
-    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.095, 0.34), steelMat);
+    // Heavy riveted steel breech receiver box
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.098, 0.35), gunmetalMat);
     receiver.position.set(0, 0.024, -0.10);
     g.add(receiver);
 
-    // Top cover latch plate
-    const topCover = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.016, 0.28), steelMat);
-    topCover.position.set(0, 0.076, -0.10);
-    g.add(topCover);
+    // Side rivets along receiver plates
+    for (const sx of [-0.047, 0.047]) {
+      for (let r = 0; r < 5; r++) {
+        for (const ry of [-0.016, 0.056]) {
+          const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 6, 5), polishedSteelMat);
+          rivet.position.set(sx, ry, -0.23 + r * 0.065);
+          g.add(rivet);
+        }
+      }
+    }
 
-    // Massive cylindrical corrugated water-cooling barrel jacket!
-    const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.046, 0.48, 14), jacketMat);
+    // Hinged top feed-cover plate + brass latch
+    const topCover = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.016, 0.28), darkSteelMat);
+    topCover.position.set(0, 0.077, -0.10);
+    g.add(topCover);
+    const coverLatch = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.012, 0.024), brassMat);
+    coverLatch.position.set(0, 0.082, 0.048);
+    g.add(coverLatch);
+
+    // Corrugated water-cooling barrel jacket with brass end-caps + 7 machined cooling ribs!
+    const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.047, 0.49, 16), jacketMat);
     jacket.rotation.x = Math.PI / 2;
     jacket.position.set(0, 0.032, -0.50);
     g.add(jacket);
 
-    // Signature brass steam-cap & reinforcement cooling rings along the jacket
-    for (let i = 0; i < 4; i++) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.0045, 6, 14), brassMat);
-      ring.position.set(0, 0.032, -0.32 - i * 0.11);
+    for (const cz of [-0.275, -0.73]) {
+      const endCap = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.049, 0.024, 16), brassMat);
+      endCap.rotation.x = Math.PI / 2;
+      endCap.position.set(0, 0.032, cz);
+      g.add(endCap);
+    }
+    for (let i = 0; i < 6; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0465, 0.0042, 6, 16), darkSteelMat);
+      ring.position.set(0, 0.032, -0.32 - i * 0.072);
       g.add(ring);
     }
-    const steamCap = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.022, 8), brassMat);
-    steamCap.position.set(0.024, 0.074, -0.35);
+    const steamCap = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.014, 0.024, 10), brassMat);
+    steamCap.position.set(0.024, 0.077, -0.34);
     g.add(steamCap);
 
-    // Heavy conical flash hider / muzzle booster
-    const muzzleCone = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.014, 0.09, 10), steelMat);
+    // Heavy conical muzzle booster + dark recessed bore
+    const muzzleCone = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.014, 0.095, 12), darkSteelMat);
     muzzleCone.rotation.x = Math.PI / 2;
-    muzzleCone.position.set(0, 0.032, -0.78);
+    muzzleCone.position.set(0, 0.032, -0.79);
     g.add(muzzleCone);
 
-    // Twin iconic WW1 spade-grip handles at the rear!
-    for (const sx of [-0.042, 0.042]) {
-      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.09, 8), woodGripMat);
-      grip.position.set(sx, 0.018, 0.11);
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.016, 10), boreMat);
+    bore.rotation.x = Math.PI / 2;
+    bore.position.set(0, 0.032, -0.835);
+    g.add(bore);
+
+    // Twin turned walnut spade grips + brass butterfly trigger + sculpted gloved hands
+    const gripBridge = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.022, 0.026), darkSteelMat);
+    gripBridge.position.set(0, 0.018, 0.092);
+    g.add(gripBridge);
+    const butterflyTrig = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.018, 0.014), brassMat);
+    butterflyTrig.position.set(0, 0.034, 0.096);
+    g.add(butterflyTrig);
+
+    for (const sx of [-0.046, 0.046]) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.014, 0.094, 10), darkWoodMat);
+      grip.position.set(sx, 0.015, 0.112);
       g.add(grip);
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.055, 0.06), handMat);
-      hand.position.set(sx * 1.15, 0.012, 0.12);
+
+      const hand = this._buildGlovedHand(handMat, cuffMat, sx < 0 ? 'spadeL' : 'spadeR');
+      hand.position.set(sx * 1.05, 0.014, 0.12);
       g.add(hand);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.068, 0.26), sleeveMat);
-      arm.position.set(sx * 2.1, -0.065, 0.25);
-      arm.rotation.set(0.28, sx < 0 ? 0.25 : -0.25, 0);
+
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.033, 0.26, 10), sleeveMat);
+      arm.position.set(sx * 2.1, -0.062, 0.25);
+      arm.rotation.set(Math.PI / 2 + 0.26, 0, sx < 0 ? -0.24 : 0.24);
       g.add(arm);
     }
 
-    // Cloth ammo belt + gleaming brass high-caliber cartridges feeding from the right ammo box!
-    const ammoBox = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.13, 0.18), boxMat);
-    ammoBox.position.set(0.145, -0.035, -0.14);
+    // Stamped steel ammo box + curved 7-round brass & copper-spitzer cartridge belt!
+    const ammoBox = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.132, 0.185), boxMat);
+    ammoBox.position.set(0.155, -0.036, -0.14);
     g.add(ammoBox);
+    const boxLatch = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.028, 0.024), brassMat);
+    boxLatch.position.set(0.108, 0.008, -0.14);
+    g.add(boxLatch);
 
     const beltGroup = new THREE.Group();
-    beltGroup.position.set(0.088, 0.032, -0.14);
-    const beltStrip = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.01, 0.068), beltClothMat);
-    beltStrip.rotation.z = -0.32;
-    beltGroup.add(beltStrip);
-    for (let c = 0; c < 4; c++) {
-      const round = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.006, 0.062, 6), brassMat);
-      round.rotation.x = Math.PI / 2;
-      round.position.set(-0.03 + c * 0.02, 0.015 - c * 0.007, 0);
-      beltGroup.add(round);
+    beltGroup.position.set(0.092, 0.032, -0.14);
+    for (let c = 0; c < 6; c++) {
+      const t = c / 5;
+      const bx = -0.042 + t * 0.105;
+      const by = 0.016 - t * t * 0.056;
+      const clothSeg = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.007, 0.068), beltClothMat);
+      clothSeg.position.set(bx, by - 0.005, 0);
+      clothSeg.rotation.z = -t * 0.72;
+      beltGroup.add(clothSeg);
+
+      const brassCase = new THREE.Mesh(new THREE.CylinderGeometry(0.0054, 0.006, 0.048, 7), brassMat);
+      brassCase.rotation.x = Math.PI / 2;
+      brassCase.position.set(bx, by, 0.008);
+      beltGroup.add(brassCase);
+
+      const bulletTip = new THREE.Mesh(new THREE.ConeGeometry(0.0054, 0.024, 7), copperMat);
+      bulletTip.rotation.x = -Math.PI / 2;
+      bulletTip.position.set(bx, by, -0.028);
+      beltGroup.add(bulletTip);
     }
     g.add(beltGroup);
 
-    // Low-profile top reference bead (no tall ADS sight ring — mounted HMG cannot be sighted!)
-    const frontPost = new THREE.Mesh(
-      new THREE.BoxGeometry(0.006, 0.01, 0.014),
-      brassMat
-    );
-    frontPost.position.set(0, 0.082, -0.71);
+    // Low-profile brass reference bead (NO tall sight ring — mounted HMG cannot be sighted!)
+    const frontPost = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.01, 0.015), brassMat);
+    frontPost.position.set(0, 0.083, -0.72);
     g.add(frontPost);
 
     const muzzleAnchor = new THREE.Object3D();
-    muzzleAnchor.position.set(0, 0.032, -0.86);
+    muzzleAnchor.position.set(0, 0.032, -0.87);
     g.add(muzzleAnchor);
 
     const ejectAnchor = new THREE.Object3D();
-    ejectAnchor.position.set(-0.055, 0.02, -0.14);
+    ejectAnchor.position.set(-0.058, 0.02, -0.14);
     g.add(ejectAnchor);
 
     const steamAnchor = new THREE.Object3D();
-    steamAnchor.position.set(0.024, 0.092, -0.35);
+    steamAnchor.position.set(0.024, 0.094, -0.34);
     g.add(steamAnchor);
 
     this.hmgParts = { jacketMat, beltGroup, muzzleAnchor, ejectAnchor, steamAnchor };
@@ -1450,7 +1983,7 @@ export class WeaponSystem {
             ? new THREE.Vector3(0.0, -0.22, -0.34)
             : isShovel
               ? new THREE.Vector3(0.18, -0.24, -0.28)
-              : new THREE.Vector3(0.19, -0.20, -0.34);
+              : new THREE.Vector3(0.175, -0.162, -0.33);
     const adsPos = isRifle
       ? new THREE.Vector3(0.0, -0.092, -0.28)
       : isHmg

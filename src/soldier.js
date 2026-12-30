@@ -117,16 +117,27 @@ export class Soldier {
     });
     const woodMat = new THREE.MeshStandardMaterial({
       map: woodTex,
-      color: woodTex ? 0xffffff : 0x5d3b22,
-      roughness: 0.68,
+      color: woodTex ? 0xdcb896 : 0x694226,
+      roughness: 0.6,
+    });
+    const darkWoodMat = new THREE.MeshStandardMaterial({
+      map: woodTex,
+      color: woodTex ? 0x9b7250 : 0x4c2f1a,
+      roughness: 0.66,
     });
     const gunmetalMat = new THREE.MeshStandardMaterial({
       bumpMap: metalBump,
       bumpScale: 0.008,
-      color: 0x2a2d32,
-      roughness: 0.38,
-      metalness: 0.86,
-      envMapIntensity: 1.25,
+      color: 0x424a53,
+      roughness: 0.36,
+      metalness: 0.56,
+    });
+    const polishedSteelMat = new THREE.MeshStandardMaterial({
+      bumpMap: metalBump,
+      bumpScale: 0.004,
+      color: 0x98a2ac,
+      roughness: 0.24,
+      metalness: 0.66,
     });
     const canisterMat = new THREE.MeshStandardMaterial({
       bumpMap: metalBump,
@@ -485,45 +496,106 @@ export class Soldier {
     handL.position.set(-0.01, -0.02, -0.42);
     this.weaponPivot.add(handL);
 
-    // Detailed 3D Rifle
-    const butt = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.11, 0.26), woodMat);
-    butt.position.set(0, -0.025, 0.08);
+    // High-Detail 3D WW1 Service Rifle (Contoured Walnut Stock + Receiver + Bolt + Bands + Sword Bayonet!)
+    const butt = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.112, 0.25), woodMat);
+    butt.position.set(0, -0.028, 0.09);
+    butt.rotation.x = 0.12;
     butt.castShadow = true;
     this.weaponPivot.add(butt);
 
-    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.075, 0.72), woodMat);
-    stock.position.set(0, 0.005, -0.38);
+    const buttPlate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.116, 0.014), brassMat);
+    buttPlate.position.set(0, -0.042, 0.218);
+    buttPlate.rotation.x = 0.12;
+    this.weaponPivot.add(buttPlate);
+
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.14, 8), darkWoodMat);
+    wrist.rotation.x = Math.PI / 2 + 0.22;
+    wrist.position.set(0, -0.002, -0.055);
+    this.weaponPivot.add(wrist);
+
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.068, 0.68), woodMat);
+    stock.position.set(0, 0.004, -0.42);
     stock.castShadow = true;
     this.weaponPivot.add(stock);
 
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 1.0, 8), gunmetalMat);
+    const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.026, 0.46), darkWoodMat);
+    handguard.position.set(0, 0.042, -0.46);
+    this.weaponPivot.add(handguard);
+
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.052, 0.20), gunmetalMat);
+    receiver.position.set(0, 0.036, -0.17);
+    this.weaponPivot.add(receiver);
+
+    // Swept polished steel bolt handle & knob on right side of receiver
+    const boltStem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.052, 6), polishedSteelMat);
+    boltStem.rotation.z = Math.PI / 2 + 0.35;
+    boltStem.position.set(0.034, 0.040, -0.12);
+    this.weaponPivot.add(boltStem);
+    const boltBall = new THREE.Mesh(new THREE.SphereGeometry(0.012, 7, 6), polishedSteelMat);
+    boltBall.position.set(0.058, 0.030, -0.12);
+    this.weaponPivot.add(boltBall);
+
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 1.02, 10), gunmetalMat);
     barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.045, -0.45);
+    barrel.position.set(0, 0.047, -0.47);
     barrel.castShadow = true;
     this.weaponPivot.add(barrel);
 
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.082, 0.035), brassMat);
-    band.position.set(0, 0.02, -0.52);
-    this.weaponPivot.add(band);
+    // Dual brass barrel bands + steel nosecap & front sight ears
+    for (const bz of [-0.46, -0.71]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.076, 0.030), brassMat);
+      band.position.set(0, 0.02, bz);
+      this.weaponPivot.add(band);
+    }
 
-    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.075, 0.09), gunmetalMat);
-    mag.position.set(0, -0.04, -0.18);
+    const nosecap = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.074, 0.056), gunmetalMat);
+    nosecap.position.set(0, 0.024, -0.78);
+    this.weaponPivot.add(nosecap);
+
+    const frontSight = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.024, 0.018), gunmetalMat);
+    frontSight.position.set(0, 0.068, -0.79);
+    this.weaponPivot.add(frontSight);
+
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.078, 0.092), gunmetalMat);
+    mag.position.set(0, -0.042, -0.20);
     this.weaponPivot.add(mag);
 
+    const tGuard = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.005, 5, 10, Math.PI), gunmetalMat);
+    tGuard.rotation.set(Math.PI, Math.PI / 2, 0);
+    tGuard.position.set(0, -0.024, -0.11);
+    this.weaponPivot.add(tGuard);
+
     this.muzzleAnchor = new THREE.Object3D();
-    this.muzzleAnchor.position.set(0, 0.045, -0.96);
+    this.muzzleAnchor.position.set(0, 0.047, -0.99);
     this.weaponPivot.add(this.muzzleAnchor);
 
-    // Fixed steel Pattern 1907 / Seitengewehr sword bayonet
+    // Fixed Pattern 1907 / Seitengewehr 98 Sword Bayonet (wood hilt + hooked crossguard + gleaming steel blade!)
+    const bayonetGroup = new THREE.Group();
     const bayonetMat = new THREE.MeshStandardMaterial({
-      color: 0xc5cbd1,
-      roughness: 0.25,
-      metalness: 0.92,
+      color: 0xcfd6dc,
+      roughness: 0.22,
+      metalness: 0.68,
     });
-    const bayonetBlade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.024, 0.34), bayonetMat);
-    bayonetBlade.position.set(0, 0.012, -1.04);
-    this.weaponPivot.add(bayonetBlade);
-    this.bayonetMesh = bayonetBlade;
+    const bayoHilt = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.03, 0.11), darkWoodMat);
+    bayoHilt.position.set(0, 0.008, -0.82);
+    bayonetGroup.add(bayoHilt);
+
+    const bayoGuard = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.068, 0.016), gunmetalMat);
+    bayoGuard.position.set(0, 0.018, -0.88);
+    bayonetGroup.add(bayoGuard);
+
+    const bayonetBlade = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.026, 0.36), bayonetMat);
+    bayonetBlade.position.set(0, 0.012, -1.07);
+    bayonetGroup.add(bayonetBlade);
+
+    const bayonetTip = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.075, 4), bayonetMat);
+    bayonetTip.rotation.x = -Math.PI / 2;
+    bayonetTip.scale.set(0.45, 1, 1);
+    bayonetTip.position.set(0, 0.012, -1.285);
+    bayonetGroup.add(bayonetTip);
+
+    this.weaponPivot.add(bayonetGroup);
+    this.bayonetMesh = bayonetGroup;
 
     // Telegraphed aiming glint (warns player just before an enemy shoots!)
     this.glintMesh = new THREE.Mesh(

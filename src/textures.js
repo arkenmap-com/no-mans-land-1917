@@ -766,5 +766,29 @@ export function createTextures() {
     textures.woolBump = tex;
   }
 
+  // 16. Diamond-Checkered Walnut Grip Bump Map (Revolver / Rifle Wrist / SMG)
+  {
+    const c = makeCanvas(128, 128);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#383838';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = '#d4d4d4';
+    ctx.lineWidth = 2.2;
+    for (let i = -128; i < 256; i += 10) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 128, 128);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(i + 128, 0);
+      ctx.lineTo(i, 128);
+      ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 3);
+    textures.checkeredGrip = tex;
+  }
+
   return textures;
 }

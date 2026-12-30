@@ -20,34 +20,11 @@ const MODEL_SPECS = {
   deadTree: './assets/models/dead_tree_trunk/model.gltf',
   woodenTable: './assets/models/wooden_table/model.gltf',
   cigaretteCase: './assets/models/cigarette_case/model.gltf',
-  barrelStove: './assets/models/barrel_stove/model.gltf',
   woodenLadder: './assets/models/wooden_ladder/model.gltf',
   binoculars: './assets/models/vintage_binocular/model.gltf',
   treeStump: './assets/models/tree_stump/model.gltf',
   boulder: './assets/models/boulder/model.gltf',
 };
-
-const SKY_SPECS = {
-  combat: './assets/textures/sky_combat.jpg',
-  campaign: './assets/textures/sky_campaign.jpg',
-};
-
-export function createDawnEnvironment(renderer, skyTexture) {
-  if (!renderer || !skyTexture) return null;
-  try {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
-    const envSky = skyTexture.clone();
-    envSky.mapping = THREE.EquirectangularReflectionMapping;
-    envSky.colorSpace = THREE.SRGBColorSpace;
-    envSky.needsUpdate = true;
-    const rt = pmrem.fromEquirectangular(envSky);
-    pmrem.dispose();
-    return rt.texture;
-  } catch {
-    return null;
-  }
-}
 
 export class AssetLibrary {
   constructor(renderer) {
@@ -59,21 +36,9 @@ export class AssetLibrary {
     this.pbrSets = {};
     this.models = {};
     this.modelBounds = {};
-    this.skies = {};
-    this.envMaps = {};
     this._pbrBindings = [];
     this._modelCallbacks = [];
-    this._skyCallbacks = [];
     this.modelsReady = false;
-    this.skiesReady = false;
-  }
-
-  onSkiesReady(cb) {
-    if (this.skiesReady) {
-      cb(this);
-    } else {
-      this._skyCallbacks.push(cb);
-    }
   }
 
   // Register a MeshStandardMaterial to automatically upgrade with real Poly Haven PBR maps once loaded
@@ -187,30 +152,6 @@ export class AssetLibrary {
         // Keep procedural geometry cleanly if a GLTF fails to load
       }
     });
-
-    const skyPromises = Object.entries(SKY_SPECS).map(async ([key, url]) => {
-      try {
-        const tex = await new Promise((resolve, reject) => {
-          this.texLoader.load(url, resolve, undefined, reject);
-        });
-        tex.mapping = THREE.EquirectangularReflectionMapping;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.needsUpdate = true;
-        this.skies[key] = tex;
-        this.envMaps[key] = createDawnEnvironment(this.renderer, tex);
-      } catch {
-        // Keep procedural sky fallback if unavailable
-      }
-    });
-
-    await Promise.all(skyPromises);
-    this.skiesReady = true;
-    for (const cb of this._skyCallbacks) {
-      try {
-        cb(this);
-      } catch {}
-    }
-    this._skyCallbacks = [];
 
     await Promise.all([...pbrPromises, ...modelPromises]);
     this.modelsReady = true;

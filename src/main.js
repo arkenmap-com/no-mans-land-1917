@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   CLASSES,
   DEFENSE_WAVES,
@@ -15,7 +11,7 @@ import {
   TRENCH,
 } from './constants.js';
 import { createTextures } from './textures.js';
-import { AssetLibrary, createDawnEnvironment } from './assets.js';
+import { AssetLibrary } from './assets.js';
 import { buildWorld } from './world.js';
 import { SoundEngine } from './audio.js';
 import { EffectsManager } from './effects.js';
@@ -29,7 +25,7 @@ import { ProximityMultiplayer } from './multiplayer.js';
 import { HUDController } from './hud.js';
 
 // =========================================================
-// CORE RENDERER, SCENE, CAMERA, & POST-PROCESSING PIPELINE
+// CORE RENDERER, SCENE, AND CAMERA SETUP
 // =========================================================
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -38,7 +34,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.08;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x767c7f);
@@ -46,47 +42,20 @@ scene.background = new THREE.Color(0x767c7f);
 const camera = new THREE.PerspectiveCamera(PLAYER.HIP_FOV, window.innerWidth / window.innerHeight, 0.06, 220);
 scene.add(camera);
 
-// Cinematic Post-Processing (Subtle UnrealBloom for lanterns, campfire, muzzle flashes & Euro Gold glint!)
-const composer = new EffectComposer(renderer);
-composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-composer.setSize(window.innerWidth, window.innerHeight);
-const renderPass = new RenderPass(scene, camera);
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.34, // subtle cinematic bloom strength
-  0.52, // soft radius
-  0.84  // high threshold so only bright lanterns, fire, flash & glints glow
-);
-const outputPass = new OutputPass();
-composer.addPass(renderPass);
-composer.addPass(bloomPass);
-composer.addPass(outputPass);
-
-let usePostProcessing = true;
 function renderScene() {
-  if (usePostProcessing) {
-    composer.render();
-  } else {
-    renderer.render(scene, camera);
-  }
+  renderer.render(scene, camera);
 }
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // =========================================================
-// BUILD ASSETS (CC0 POLY HAVEN PBR + GLTF + PMREM), WORLD, AUDIO, EFFECTS
+// BUILD ASSETS (CC0 POLY HAVEN PBR + GLTF), WORLD, AUDIO, EFFECTS
 // =========================================================
 const textures = createTextures();
-const dawnEnv = createDawnEnvironment(renderer, textures.sky);
-if (dawnEnv) {
-  scene.environment = dawnEnv;
-  scene.environmentIntensity = 0.68;
-}
 const assets = new AssetLibrary(renderer);
 const world = buildWorld(scene, textures, assets);
 const sound = new SoundEngine();
@@ -97,33 +66,21 @@ const hud = new HUDController();
 
 function applyAtmosphereForMode(mode) {
   if (mode === 'campaign') {
-    scene.background = assets.skies.campaign || new THREE.Color(0x889390);
-    if (assets.envMaps.campaign) {
-      scene.environment = assets.envMaps.campaign;
-      scene.environmentIntensity = 0.78;
-    }
+    scene.background = new THREE.Color(0x889390);
     if (scene.fog) {
-      scene.fog.color.setHex(0x959d93);
-      scene.fog.density = 0.0135;
+      scene.fog.color.setHex(0x8d958c);
+      scene.fog.density = 0.015;
     }
   } else {
-    scene.background = assets.skies.combat || new THREE.Color(0x767c7f);
-    if (assets.envMaps.combat) {
-      scene.environment = assets.envMaps.combat;
-      scene.environmentIntensity = 0.72;
-    }
+    scene.background = new THREE.Color(0x767c7f);
     if (scene.fog) {
       scene.fog.color.setHex(0x7c7d78);
-      scene.fog.density = 0.0115;
+      scene.fog.density = 0.0125;
     }
   }
 }
 
-assets.onSkiesReady(() => {
-  applyAtmosphereForMode(game.mode === 'playing' && game.scenario === 'campaign' ? 'campaign' : 'combat');
-});
-
-// Start loading CC0 Poly Haven skies, PBR normal/roughness maps & GLTF 3D props asynchronously!
+// Start loading CC0 Poly Haven PBR normal/roughness maps & GLTF 3D props asynchronously!
 assets.loadAll();
 
 let allySoldier = null;
@@ -1315,17 +1272,6 @@ document.getElementById('btn-close-coop').addEventListener('click', () => {
   if (game.coopOpen) toggleCoopModal();
 });
 
-// Bloom / Post-Processing toggle sync
-const syncBloom = (enabled) => {
-  usePostProcessing = Boolean(enabled);
-  const b1 = document.getElementById('opt-bloom');
-  const b2 = document.getElementById('menu-opt-bloom');
-  if (b1) b1.checked = usePostProcessing;
-  if (b2) b2.checked = usePostProcessing;
-};
-document.getElementById('opt-bloom').addEventListener('change', (e) => syncBloom(e.target.checked));
-document.getElementById('menu-opt-bloom').addEventListener('change', (e) => syncBloom(e.target.checked));
-
 // If opened with ?room=XXXX invite link, automatically pre-select Main Campaign & fill room code!
 {
   const params = new URLSearchParams(window.location.search);
@@ -1513,14 +1459,6 @@ document.getElementById('menu-opt-vol').addEventListener('input', (e) => {
   sound.setVolume(val);
   document.getElementById('opt-vol').value = e.target.value;
 });
-
-// Hide the "Download for Mac (.PKG)" web button when already running inside the installed macOS app!
-{
-  const macBtn = document.getElementById('btn-mac-download');
-  if (macBtn && /Electron/i.test(navigator.userAgent)) {
-    macBtn.classList.add('hidden');
-  }
-}
 
 // Position soldiers cleanly for the animated title screen backdrop!
 aiManager.resetForRound(DIFFICULTIES.veteran, 3.2);

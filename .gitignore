@@ -1,6 +1,5 @@
 node_modules/
 dist/
-release/
 .netlify/
 .env
 .DS_Store
