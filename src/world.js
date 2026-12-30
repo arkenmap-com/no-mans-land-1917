@@ -214,30 +214,21 @@ export function buildWorld(scene, textures, assets = null) {
   const gltfTreeMounts = [];
 
   // =========================================================
-  // 1. SKY DOME, FOG, AND LIGHTING
+  // 1. FOG AND LIGHTING (Starry Dawn Sky Dome lives on scene in main.js!)
   // =========================================================
-  scene.fog = new THREE.FogExp2(0x7c7d78, 0.0125);
+  scene.fog = new THREE.FogExp2(0x5e5c68, 0.0115);
 
-  const skyGeo = new THREE.SphereGeometry(140, 32, 20);
-  const skyMat = new THREE.MeshBasicMaterial({
-    map: textures.sky,
-    side: THREE.BackSide,
-    fog: false,
-  });
-  const skyDome = new THREE.Mesh(skyGeo, skyMat);
-  worldGroup.add(skyDome);
-
-  const hemiLight = new THREE.HemisphereLight(0xd2dde6, 0x625342, 1.45);
+  const hemiLight = new THREE.HemisphereLight(0xaec3e2, 0x5c4f41, 1.42);
   scene.add(hemiLight);
 
-  const ambientLight = new THREE.AmbientLight(0x888d90, 0.42);
+  const ambientLight = new THREE.AmbientLight(0x7c8290, 0.44);
   scene.add(ambientLight);
 
-  const dirLight = new THREE.DirectionalLight(0xfff0d4, 1.85);
+  const dirLight = new THREE.DirectionalLight(0xffdfc0, 1.78);
   dirLight.position.set(16, 28, 16);
   dirLight.castShadow = true;
-  dirLight.shadow.mapSize.width = 2048;
-  dirLight.shadow.mapSize.height = 2048;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
   dirLight.shadow.camera.near = 4;
   dirLight.shadow.camera.far = 75;
   const d = 26;
@@ -382,7 +373,6 @@ export function buildWorld(scene, textures, assets = null) {
             (rand() - 0.5) * 0.05
           );
           bag.scale.set(0.94 + rand() * 0.12, 0.94 + rand() * 0.12, 0.95 + rand() * 0.1);
-          bag.castShadow = true;
           bag.receiveShadow = true;
           bag.userData.rowIndex = r;
           bag.userData.totalRows = rows;
@@ -490,7 +480,6 @@ export function buildWorld(scene, textures, assets = null) {
     const pack1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.065), packMaterials);
     pack1.position.set(-0.08, 0.11, 0);
     pack1.rotation.y = 0.28;
-    pack1.castShadow = true;
     group.add(pack1);
 
     // Second pack lying flat beside it
@@ -498,7 +487,6 @@ export function buildWorld(scene, textures, assets = null) {
     pack2.position.set(0.11, 0.033, 0.04);
     pack2.rotation.x = -Math.PI / 2;
     pack2.rotation.z = -0.35;
-    pack2.castShadow = true;
     group.add(pack2);
 
     // Rolled cigarettes sticking out & resting beside the packs
@@ -526,7 +514,6 @@ export function buildWorld(scene, textures, assets = null) {
     const tinMat = new THREE.MeshStandardMaterial({ color: 0x62676a, roughness: 0.45, metalness: 0.7 });
     const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.06, 0.13, 12), tinMat);
     mug.position.set(0.26, 0.065, -0.05);
-    mug.castShadow = true;
     group.add(mug);
 
     // Small vintage matchbox
@@ -690,10 +677,12 @@ export function buildWorld(scene, textures, assets = null) {
       cageLantern.position.set(tMinX + 0.26, floorY + 1.48, frontZ + side * 0.82);
       sapGroup.add(cageLantern);
 
-      const workLight = new THREE.PointLight(0xffad52, isAllied ? 3.2 : 2.2, 9.5, 1.4);
-      workLight.position.set(tMinX + 0.28, floorY + 1.44, frontZ + side * 0.72);
-      worldGroup.add(workLight);
-      lanterns.push({ light: workLight, baseIntensity: workLight.intensity, phase: isAllied ? 2.1 : 5.4 });
+      if (isAllied) {
+        const workLight = new THREE.PointLight(0xffad52, 3.4, 11.5, 1.4);
+        workLight.position.set(tMinX + 0.28, floorY + 1.44, frontZ + side * 0.72);
+        worldGroup.add(workLight);
+        lanterns.push({ light: workLight, baseIntensity: workLight.intensity, phase: 2.1 });
+      }
 
       // Propped sapper's wooden pickaxe leaning against the right portal post!
       const pickGroup = new THREE.Group();
@@ -908,7 +897,7 @@ export function buildWorld(scene, textures, assets = null) {
           new THREE.Vector3(-5.2, floorY + 1.42, rearZ + 0.34),
           new THREE.Vector3(5.6, floorY + 1.42, rearZ + 0.34),
         ];
-    for (const lanternPos of lanternSpots) {
+    lanternSpots.forEach((lanternPos, lIdx) => {
       const lanternHousing = new THREE.Mesh(
         new THREE.CylinderGeometry(0.065, 0.085, 0.21, 8),
         new THREE.MeshStandardMaterial({
@@ -921,12 +910,15 @@ export function buildWorld(scene, textures, assets = null) {
       lanternHousing.position.copy(lanternPos);
       worldGroup.add(lanternHousing);
 
-      const lanternLight = new THREE.PointLight(0xffad58, isAllied ? 3.1 : 2.1, 11, 1.5);
-      lanternLight.position.copy(lanternPos);
-      worldGroup.add(lanternLight);
-      lanterns.push({ light: lanternLight, baseIntensity: lanternLight.intensity, phase: rand() * 10 });
+      // Keep active PointLight budget lean (2 broad warm fill lights in Home trench) for smooth WebGL FPS!
+      if (isAllied && (lIdx === 1 || lIdx === 4)) {
+        const lanternLight = new THREE.PointLight(0xffad58, 3.4, 16, 1.35);
+        lanternLight.position.copy(lanternPos);
+        worldGroup.add(lanternLight);
+        lanterns.push({ light: lanternLight, baseIntensity: lanternLight.intensity, phase: rand() * 10 });
+      }
       gltfLanternMounts.push({ pos: lanternPos.clone(), placeholder: lanternHousing });
-    }
+    });
 
     // Ammo supply crates
     const crateSpots = [
@@ -1180,7 +1172,7 @@ export function buildWorld(scene, textures, assets = null) {
         worldGroup.add(beam);
       }
 
-      // Warm hanging mine lanterns inside the flat sap shaft
+      // Warm hanging mine lanterns inside the flat sap shaft (1 mid-shaft PointLight on Home sap for crisp FPS!)
       for (const lDist of [3.0, 6.4, 9.5]) {
         const lPos = new THREE.Vector3(tx + hw - 0.16, ceilY - 0.24, startZ - side * lDist);
         const bulb = new THREE.Mesh(
@@ -1194,10 +1186,12 @@ export function buildWorld(scene, textures, assets = null) {
         bulb.position.copy(lPos);
         worldGroup.add(bulb);
 
-        const mLight = new THREE.PointLight(0xffa448, isHome ? 2.4 : 1.8, 8.2, 1.5);
-        mLight.position.copy(lPos);
-        worldGroup.add(mLight);
-        lanterns.push({ light: mLight, baseIntensity: mLight.intensity, phase: rand() * 10 });
+        if (isHome && lDist === 6.4) {
+          const mLight = new THREE.PointLight(0xffa448, 2.8, 13.5, 1.35);
+          mLight.position.copy(lPos);
+          worldGroup.add(mLight);
+          lanterns.push({ light: mLight, baseIntensity: mLight.intensity, phase: rand() * 10 });
+        }
       }
 
       // 5 Progressive Flat Diggable Earth Plugs stretching from Trench -> Mid-Field Sap Foxhole!
@@ -1301,7 +1295,6 @@ export function buildWorld(scene, textures, assets = null) {
         stake.position.set(jx, gy + 0.36, jz);
         stake.rotation.z = tilt;
         stake.rotation.x = (rand() - 0.5) * 0.25;
-        stake.castShadow = true;
         worldGroup.add(stake);
         postMeshes.push(stake);
       }
@@ -1395,7 +1388,6 @@ export function buildWorld(scene, textures, assets = null) {
       // Circular iron Teller-style pressure mine casing half-buried in mud
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.12, 12), mineBodyMat);
       disc.position.y = 0.04;
-      disc.castShadow = true;
       disc.receiveShadow = true;
       group.add(disc);
 
@@ -1565,7 +1557,7 @@ export function buildWorld(scene, textures, assets = null) {
           c.placeholder.visible = false;
         }
       }
-      // Keep upright shattered dead trees standing cleanly, and scatter 3 properly-scaled fallen GLTF logs, trench ladders, stumps & binoculars!
+      // Keep upright shattered dead trees standing cleanly, and scatter fallen GLTF logs, stumps & binoculars!
       const fallenSpots = [
         { x: -11.2, z: 3.4, rot: 0.7 },
         { x: 11.4, z: -2.8, rot: -0.9 },
@@ -1589,15 +1581,6 @@ export function buildWorld(scene, textures, assets = null) {
           st.position.set(sx, getNoMansLandHeight(sx, sz) - 0.06, sz);
           st.rotation.y = rot;
           worldGroup.add(st);
-        }
-      }
-      // Real GLTF wooden WW1 trench scaling ladders leaning against Home trench front wall!
-      for (const lx of [-4.6, 4.6]) {
-        const ladder = lib.cloneModel('woodenLadder', 1.72);
-        if (ladder) {
-          ladder.position.set(lx, TRENCH.STEP_Y, 13.18);
-          ladder.rotation.x = -0.22;
-          worldGroup.add(ladder);
         }
       }
       // Vintage field binoculars on parapet sill
@@ -1642,8 +1625,8 @@ export function buildWorld(scene, textures, assets = null) {
   pennant.position.set(-9.2, 1.75, -13.6);
   worldGroup.add(pennant);
 
-  // Atmospheric drifting ash / light drizzle particles
-  const particleCount = 320;
+  // Light atmospheric dawn dust motes (kept lean for smooth FPS)
+  const particleCount = 90;
   const pPositions = new Float32Array(particleCount * 3);
   const pSpeeds = new Float32Array(particleCount);
   for (let i = 0; i < particleCount; i++) {

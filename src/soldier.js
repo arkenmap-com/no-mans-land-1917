@@ -182,7 +182,6 @@ export class Soldier {
 
       const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.074, 0.42, 10), trouserMat);
       thigh.position.y = -0.21;
-      thigh.castShadow = true;
       hip.add(thigh);
 
       const knee = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 6), trouserMat);
@@ -191,12 +190,10 @@ export class Soldier {
 
       const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.34, 10), putteeMat);
       shin.position.y = -0.59;
-      shin.castShadow = true;
       hip.add(shin);
 
       const boot = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.12, 0.23), bootMat);
       boot.position.set(0, -0.76, -0.04);
-      boot.castShadow = true;
       hip.add(boot);
 
       const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 6), bootMat);
@@ -241,14 +238,12 @@ export class Soldier {
     const chestCurve = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.17, 0.52, 12), woolMat);
     chestCurve.scale.set(1.16, 1, 0.66);
     chestCurve.position.set(0, 0.30, 0);
-    chestCurve.castShadow = true;
     this.upperBody.add(chestCurve);
 
     // Belted tunic skirt flaring cleanly over hips
     const tunicSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.225, 0.22, 12), woolMat);
     tunicSkirt.scale.set(1.15, 1, 0.72);
     tunicSkirt.position.set(0, -0.02, 0);
-    tunicSkirt.castShadow = true;
     this.upperBody.add(tunicSkirt);
 
     // High wool tunic collar
@@ -284,13 +279,11 @@ export class Soldier {
     // Field pack + rolled greatcoat/blanket + haversack on back
     const pack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.14), webbingMat);
     pack.position.set(0, 0.32, 0.185);
-    pack.castShadow = true;
     this.upperBody.add(pack);
 
     const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.36, 10), blanketMat);
     bedroll.rotation.z = Math.PI / 2;
     bedroll.position.set(0, 0.51, 0.19);
-    bedroll.castShadow = true;
     this.upperBody.add(bedroll);
 
     // Distinctive German corrugated metal gas mask canister slung on hip (Central Powers!)
@@ -299,7 +292,6 @@ export class Soldier {
       gasCan.position.set(0.19, 0.02, 0.16);
       gasCan.rotation.z = 0.26;
       gasCan.rotation.x = 0.2;
-      gasCan.castShadow = true;
       this.upperBody.add(gasCan);
     } else {
       // British small box respirator gas-mask satchel on chest/side
@@ -313,7 +305,6 @@ export class Soldier {
     for (const sx of [-0.245, 0.245]) {
       const sh = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), woolMat);
       sh.position.set(sx, 0.50, 0);
-      sh.castShadow = true;
       this.upperBody.add(sh);
     }
 
@@ -473,7 +464,6 @@ export class Soldier {
     const armRUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.052, 0.26, 8), woolMat);
     armRUpper.rotation.x = Math.PI * 0.48;
     armRUpper.position.set(0.055, -0.03, 0.02);
-    armRUpper.castShadow = true;
     this.weaponPivot.add(armRUpper);
 
     const armRFore = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.044, 0.24, 8), woolMat);
@@ -490,7 +480,6 @@ export class Soldier {
     const armLUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.05, 0.28, 8), woolMat);
     armLUpper.rotation.set(Math.PI * 0.42, 0, -0.45);
     armLUpper.position.set(-0.32, -0.03, -0.05);
-    armLUpper.castShadow = true;
     this.weaponPivot.add(armLUpper);
 
     const armLFore = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.34, 8), woolMat);
@@ -510,7 +499,6 @@ export class Soldier {
     const butt = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.112, 0.25), woodMat);
     butt.position.set(0, -0.028, 0.09);
     butt.rotation.x = 0.12;
-    butt.castShadow = true;
     procRifleGroup.add(butt);
 
     const buttPlate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.116, 0.014), brassMat);
@@ -525,7 +513,6 @@ export class Soldier {
 
     const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.068, 0.68), woodMat);
     stock.position.set(0, 0.004, -0.42);
-    stock.castShadow = true;
     procRifleGroup.add(stock);
 
     const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.026, 0.46), darkWoodMat);
@@ -548,7 +535,6 @@ export class Soldier {
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 1.02, 10), gunmetalMat);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 0.047, -0.47);
-    barrel.castShadow = true;
     procRifleGroup.add(barrel);
 
     // Dual brass barrel bands + steel nosecap & front sight ears
@@ -619,7 +605,7 @@ export class Soldier {
             return;
           }
           if (obj.isMesh && obj.material) {
-            obj.castShadow = true;
+            obj.castShadow = false;
             obj.receiveShadow = true;
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             for (const m of mats) {

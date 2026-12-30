@@ -222,44 +222,32 @@ export function createTextures() {
     textures.crate = tex;
   }
 
-  // 6. Overcast WW1 Western Front Sky Dome texture
+  // 6. Simple Starry Dawn Sky Dome texture (clean twilight indigo -> soft rose-peach dawn horizon + crisp stars!)
   {
     const c = makeCanvas(1024, 512);
     const ctx = c.getContext('2d');
-    const rand = mulberry32(1918);
+    const rand = mulberry32(191806);
 
+    // Smooth, clean dawn sky gradient (zero murky cloud blobs!)
     const grad = ctx.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0.0, '#46525e');
-    grad.addColorStop(0.28, '#66727d');
-    grad.addColorStop(0.46, '#90989d');
-    grad.addColorStop(0.55, '#b6aa97'); // misty dawn horizon light
-    grad.addColorStop(0.62, '#827768');
-    grad.addColorStop(1.0, '#4a4136');
+    grad.addColorStop(0.0, '#0a1022');   // Deep starry pre-dawn zenith
+    grad.addColorStop(0.20, '#131e36');  // Midnight twilight navy
+    grad.addColorStop(0.36, '#283654');  // Cool dawn indigo-slate
+    grad.addColorStop(0.45, '#595872');  // Soft dusty violet twilight
+    grad.addColorStop(0.505, '#b88368'); // Warm pale rose-amber sunrise glow
+    grad.addColorStop(0.54, '#dfae82');  // Soft golden-peach horizon band
+    grad.addColorStop(0.58, '#6e5e58');  // Horizon mist fade
+    grad.addColorStop(1.0, '#2a272a');   // Below horizon
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1024, 512);
 
-    // Brooding overcast cloud banks
-    for (let i = 0; i < 190; i++) {
-      const x = rand() * 1024;
-      const y = 30 + rand() * 230;
-      const rx = 45 + rand() * 140;
-      const ry = 12 + rand() * 34;
-      const dark = rand() > 0.45;
-      ctx.fillStyle = dark
-        ? `rgba(58, 65, 72, ${0.14 + rand() * 0.2})`
-        : `rgba(188, 186, 178, ${0.12 + rand() * 0.16})`;
-      ctx.beginPath();
-      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Subtle warm distant barrage glow on north horizon
-    const glow = ctx.createRadialGradient(512, 295, 10, 512, 295, 220);
-    glow.addColorStop(0, 'rgba(185, 112, 62, 0.28)');
-    glow.addColorStop(0.6, 'rgba(130, 82, 52, 0.1)');
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 100, 1024, 300);
+    // Subtle localized sunrise warmth on the horizon (crisp pinpoint stars rendered as 3D Points in main.js!)
+    const dawnGlow = ctx.createRadialGradient(512, 272, 12, 512, 272, 260);
+    dawnGlow.addColorStop(0, 'rgba(255, 206, 152, 0.34)');
+    dawnGlow.addColorStop(0.55, 'rgba(218, 146, 104, 0.14)');
+    dawnGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = dawnGlow;
+    ctx.fillRect(0, 110, 1024, 240);
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;

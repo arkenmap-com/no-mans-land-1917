@@ -12,6 +12,7 @@ export class PlayerController {
 
     this.hp = PLAYER.MAX_HP;
     this.alive = true;
+    this.freeRoam = false;
     this.crouchToggle = false;
     this.proneToggle = false;
     this.crouchAmount = 0; // 0 = standing, 1 = crouched
@@ -58,6 +59,7 @@ export class PlayerController {
     this.pitch = 0.03;
     this.hp = PLAYER.MAX_HP;
     this.alive = true;
+    this.freeRoam = false;
     this.crouchToggle = false;
     this.proneToggle = false;
     this.crouchAmount = 0;
@@ -165,8 +167,24 @@ export class PlayerController {
     this._syncCamera(0, 0);
   }
 
+  enableFreeRoam() {
+    this.freeRoam = true;
+    this.damageFlash = 0;
+    this.suppression = 0;
+    this.screenShake = 0;
+    this.proneToggle = false;
+    this.crouchToggle = false;
+    this.proneAmount = 0;
+    this.crouchAmount = 0;
+    this.camera.rotation.z = 0;
+    if (this.mountedMg) {
+      this.dismountMg(false);
+    }
+    this._syncCamera(0, 0);
+  }
+
   onMouseMove(dx, dy, adsAmount) {
-    if (!this.alive) return;
+    if (!this.alive && !this.freeRoam) return;
     // Lower sensitivity while aiming down iron sights for precision marksmanship
     const adsMult = this.mountedMg ? 0.88 : THREE.MathUtils.lerp(1.0, 0.48, adsAmount);
     const scale = this.sensitivity * adsMult;
@@ -233,7 +251,7 @@ export class PlayerController {
   }
 
   jump(sound = null) {
-    if (!this.alive) return false;
+    if (!this.alive && !this.freeRoam) return false;
     // Pressing Space while prone smoothly stands you back up!
     if (this.proneToggle) {
       this.proneToggle = false;
@@ -285,8 +303,8 @@ export class PlayerController {
     this.recoilPitchOffset = THREE.MathUtils.lerp(this.recoilPitchOffset, 0, Math.min(1, dt * 11));
     this.recoilYawOffset = THREE.MathUtils.lerp(this.recoilYawOffset, 0, Math.min(1, dt * 11));
 
-    // If player is dead, smoothly spectate ally Davies — dynamically following him across No Man's Land & into the enemy trench!
-    if (!this.alive) {
+    // If player is dead (and NOT in post-round/post-game free roam), smoothly spectate ally Davies
+    if (!this.alive && !this.freeRoam) {
       if (allySoldier && allySoldier.alive) {
         const ax = allySoldier.position.x;
         const ay = allySoldier.position.y;

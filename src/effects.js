@@ -26,6 +26,26 @@ export class EffectsManager {
     this.flashGeo = new THREE.OctahedronGeometry(0.14, 0);
     this.smokeGeo = new THREE.DodecahedronGeometry(0.28, 0);
 
+    // Pre-allocate ONE reusable muzzle/explosion flash PointLight so shots NEVER trigger WebGL shader recompiles!
+    this.flashLight = new THREE.PointLight(0xffa43a, 0, 15, 1.45);
+    this.flashLight.position.set(0, -100, 0);
+    this.scene.add(this.flashLight);
+    this.flashLightTimer = 0;
+
+    // Shared impact debris materials (avoids allocating ~10 PBR materials per bullet impact!)
+    this.impactMats = {
+      sandbag: new THREE.MeshStandardMaterial({ color: 0x7c6c52, roughness: 0.9 }),
+      dirt: new THREE.MeshStandardMaterial({ color: 0x4b3c2c, roughness: 0.92 }),
+      wood: new THREE.MeshStandardMaterial({ color: 0x6e5237, roughness: 0.88 }),
+      metal: new THREE.MeshStandardMaterial({
+        color: 0xffcf73,
+        roughness: 0.2,
+        emissive: 0xff9922,
+        emissiveIntensity: 1.5,
+      }),
+      blood: new THREE.MeshStandardMaterial({ color: 0x7a1616, roughness: 0.85 }),
+    };
+
     // Mills bomb & German Stielhandgranate geometries
     this.millsMat = new THREE.MeshStandardMaterial({
       color: 0x3b4032,
@@ -73,7 +93,7 @@ export class EffectsManager {
     });
   }
 
-  // Muzzle flash burst + orange light
+  // Muzzle flash burst + zero-recompile reusable orange flash light
   spawnMuzzleFlash(pos, scale = 1.0) {
     const mat = new THREE.MeshBasicMaterial({
       color: 0xffd27a,
@@ -86,44 +106,37 @@ export class EffectsManager {
     mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
     this.scene.add(mesh);
 
-    const light = new THREE.PointLight(0xffa43a, 5.5 * scale, 11, 1.5);
-    light.position.copy(pos);
-    this.scene.add(light);
+    const targetIntensity = 5.5 * scale;
+    if (targetIntensity >= this.flashLight.intensity * 0.75) {
+      this.flashLight.position.copy(pos);
+      this.flashLight.intensity = targetIntensity;
+      this.flashLightTimer = Math.max(this.flashLightTimer, scale > 2 ? 0.14 : 0.065);
+    }
 
-    this.flashes.push({ mesh, light, life: 0.065, maxLife: 0.065 });
+    this.flashes.push({ mesh, life: 0.065, maxLife: 0.065 });
   }
 
   // Impact dirt/sandbag/wood/spark/blood debris burst
   spawnImpact(pos, normal, surface = 'sandbag') {
-    let color = 0x7c6c52;
-    let count = 9;
+    let count = 7;
     let speed = 3.8;
     if (surface === 'dirt') {
-      color = 0x4b3c2c;
-      count = 11;
-    } else if (surface === 'wood') {
-      color = 0x6e5237;
       count = 8;
+    } else if (surface === 'wood') {
+      count = 6;
     } else if (surface === 'metal') {
-      color = 0xffcf73;
-      count = 10;
+      count = 8;
       speed = 5.4;
     } else if (surface === 'blood') {
-      color = 0x7a1616;
-      count = 7;
+      count = 6;
       speed = 2.6;
     }
 
     const baseDir = normal ? normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
+    const sharedMat = this.impactMats[surface] || this.impactMats.sandbag;
 
     for (let i = 0; i < count; i++) {
-      const mat = new THREE.MeshStandardMaterial({
-        color,
-        roughness: surface === 'metal' ? 0.2 : 0.9,
-        emissive: surface === 'metal' ? 0xff9922 : 0x000000,
-        emissiveIntensity: surface === 'metal' ? 1.5 : 0,
-      });
-      const p = new THREE.Mesh(this.particleGeo, mat);
+      const p = new THREE.Mesh(this.particleGeo, sharedMat);
       p.position.copy(pos);
       const s = surface === 'blood' ? 0.35 + Math.random() * 0.35 : 0.45 + Math.random() * 0.85;
       p.scale.setScalar(s);
@@ -141,6 +154,7 @@ export class EffectsManager {
       this.scene.add(p);
       this.particles.push({
         mesh: p,
+        sharedMat: true,
         vel,
         rotVel: new THREE.Vector3(Math.random() * 12, Math.random() * 12, Math.random() * 12),
         life: 0.45 + Math.random() * 0.45,
@@ -296,14 +310,11 @@ export class EffectsManager {
       group.add(head);
     }
 
-    // Glowing fuse spark tip so grenades are readable in mid-air
-    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffb844 });
-    const spark = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), sparkMat);
+    // Glowing fuse spark tip so grenades are readable in mid-air (no dynamic PointLight to prevent shader stutter!)
+    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffc858 });
+    const spark = new THREE.Mesh(new THREE.SphereGeometry(0.036, 6, 6), sparkMat);
     spark.position.y = team === 'allies' ? 0.095 : -0.13;
     group.add(spark);
-
-    const sparkLight = new THREE.PointLight(0xff8822, 1.4, 4.2);
-    group.add(sparkLight);
 
     group.position.copy(origin);
     this.scene.add(group);
@@ -449,17 +460,22 @@ export class EffectsManager {
       }
     }
 
-    // 2. Muzzle flashes
+    // 2. Muzzle flashes & reusable flash PointLight decay
+    if (this.flashLightTimer > 0) {
+      this.flashLightTimer -= dt;
+      this.flashLight.intensity *= Math.pow(0.008, dt);
+      if (this.flashLightTimer <= 0) {
+        this.flashLight.intensity = 0;
+      }
+    }
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const f = this.flashes[i];
       f.life -= dt;
       const ratio = Math.max(0, f.life / f.maxLife);
       f.mesh.scale.multiplyScalar(1 + dt * 5);
       f.mesh.material.opacity = ratio;
-      f.light.intensity *= Math.pow(0.01, dt);
       if (f.life <= 0) {
         this.scene.remove(f.mesh);
-        this.scene.remove(f.light);
         f.mesh.material.dispose();
         this.flashes.splice(i, 1);
       }
@@ -479,7 +495,7 @@ export class EffectsManager {
       }
       if (p.life <= 0) {
         this.scene.remove(p.mesh);
-        p.mesh.material.dispose();
+        if (!p.sharedMat) p.mesh.material.dispose();
         this.particles.splice(i, 1);
       }
     }

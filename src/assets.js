@@ -20,7 +20,6 @@ const MODEL_SPECS = {
   deadTree: './assets/models/dead_tree_trunk/model.gltf',
   woodenTable: './assets/models/wooden_table/model.gltf',
   cigaretteCase: './assets/models/cigarette_case/model.gltf',
-  woodenLadder: './assets/models/wooden_ladder/model.gltf',
   binoculars: './assets/models/vintage_binocular/model.gltf',
   treeStump: './assets/models/tree_stump/model.gltf',
   boulder: './assets/models/boulder/model.gltf',
@@ -37,7 +36,7 @@ export class AssetLibrary {
     this.renderer = renderer;
     this.texLoader = new THREE.TextureLoader();
     this.gltfLoader = new GLTFLoader();
-    this.maxAniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+    this.maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 2;
 
     this.pbrSets = {};
     this.models = {};
@@ -144,11 +143,8 @@ export class AssetLibrary {
 
         root.traverse((obj) => {
           if (obj.isMesh) {
-            obj.castShadow = true;
+            obj.castShadow = false; // High-poly GLTF props skip shadow map pass for silky FPS
             obj.receiveShadow = true;
-            if (obj.material && obj.material.isMeshStandardMaterial) {
-              obj.material.envMapIntensity = 1.15;
-            }
           }
         });
 

@@ -84,6 +84,12 @@ export class HUDController {
       rbKicker: document.getElementById('rb-kicker'),
       rbTitle: document.getElementById('rb-title'),
       rbSub: document.getElementById('rb-sub'),
+      rbStats: document.getElementById('rb-stats'),
+      rbActions: document.getElementById('rb-actions'),
+      rbWalkHint: document.getElementById('rb-walk-hint'),
+      btnSplashPrimary: document.getElementById('btn-splash-primary'),
+      btnSplashSecondary: document.getElementById('btn-splash-secondary'),
+      btnSplashMenu: document.getElementById('btn-splash-menu'),
 
       reloadWrap: document.getElementById('reload-bar-wrap'),
       reloadLabel: document.getElementById('reload-label'),
@@ -174,11 +180,54 @@ export class HUDController {
     this.el.rbTitle.textContent = title;
     this.el.rbTitle.className = 'rb-title' + (tone !== 'neutral' ? ` ${tone}` : '');
     this.el.rbSub.textContent = subtitle;
+    this.el.roundBanner.classList.remove('interactive');
+    if (this.el.rbStats) this.el.rbStats.classList.add('hidden');
+    if (this.el.rbActions) this.el.rbActions.classList.add('hidden');
+    if (this.el.rbWalkHint) this.el.rbWalkHint.classList.add('hidden');
+    this.el.roundBanner.classList.remove('hidden');
+  }
+
+  showEndSplash({
+    kicker,
+    title,
+    subtitle,
+    tone = 'neutral',
+    statsHtml = '',
+    primaryLabel = 'RETRY [ENTER]',
+    secondaryLabel = '',
+    showMenu = true,
+  }) {
+    this.el.rbKicker.textContent = kicker;
+    this.el.rbTitle.textContent = title;
+    this.el.rbTitle.className = 'rb-title' + (tone !== 'neutral' ? ` ${tone}` : '');
+    this.el.rbSub.textContent = subtitle;
+    if (this.el.rbStats) {
+      this.el.rbStats.innerHTML = statsHtml;
+      this.el.rbStats.classList.toggle('hidden', !statsHtml);
+    }
+    if (this.el.btnSplashPrimary) {
+      this.el.btnSplashPrimary.textContent = primaryLabel;
+      this.el.btnSplashPrimary.classList.toggle('hidden', !primaryLabel);
+    }
+    if (this.el.btnSplashSecondary) {
+      this.el.btnSplashSecondary.textContent = secondaryLabel;
+      this.el.btnSplashSecondary.classList.toggle('hidden', !secondaryLabel);
+    }
+    if (this.el.btnSplashMenu) {
+      this.el.btnSplashMenu.classList.toggle('hidden', !showMenu);
+    }
+    if (this.el.rbActions) this.el.rbActions.classList.remove('hidden');
+    if (this.el.rbWalkHint) this.el.rbWalkHint.classList.remove('hidden');
+    this.el.roundBanner.classList.add('interactive');
     this.el.roundBanner.classList.remove('hidden');
   }
 
   hideRoundBanner() {
     this.el.roundBanner.classList.add('hidden');
+    this.el.roundBanner.classList.remove('interactive');
+    if (this.el.rbStats) this.el.rbStats.classList.add('hidden');
+    if (this.el.rbActions) this.el.rbActions.classList.add('hidden');
+    if (this.el.rbWalkHint) this.el.rbWalkHint.classList.add('hidden');
   }
 
   showHitmarker(isHeadshot) {
@@ -510,14 +559,15 @@ export class HUDController {
       Math.min(0.85, player.suppression * 0.72 + weapons.state.adsAmount * 0.18)
     );
 
-    // Crosshair fades out during ADS (mounted HMG cannot be sighted so crosshair stays crisp!)
+    // Crosshair fades out during ADS or post-round free-walk (mounted HMG cannot be sighted so crosshair stays crisp!)
     const isSmg = weapons.state.current === 'smg';
     const isHmg = weapons.state.current === 'hmg';
-    const chOpacity = player.alive
-      ? isHmg
-        ? 0.92
-        : Math.max(isSmg ? 0.22 : 0, 1 - weapons.state.adsAmount * 1.45)
-      : 0;
+    const chOpacity =
+      player.alive && !player.freeRoam
+        ? isHmg
+          ? 0.92
+          : Math.max(isSmg ? 0.22 : 0, 1 - weapons.state.adsAmount * 1.45)
+        : 0;
     this.el.crosshair.style.opacity = String(chOpacity);
     const baseSpreadPx = isSmg ? 56 : isHmg ? 24 : 28;
     const bloomPx = (weapons.state.bloom || 0) * (isHmg ? 420 : 680);
@@ -561,7 +611,7 @@ export class HUDController {
       this.el.interactPrompt.classList.add('hidden');
     }
 
-    this.el.spectatorBanner.classList.toggle('hidden', player.alive || !ally.alive);
+    this.el.spectatorBanner.classList.toggle('hidden', player.alive || player.freeRoam || !ally.alive);
 
     // Player health
     this.el.hpValue.textContent = String(Math.ceil(player.hp));
@@ -569,7 +619,10 @@ export class HUDController {
     this.el.hpFill.classList.toggle('low', player.hp <= 35);
 
     // Posture & cover indicator
-    if (!player.alive) {
+    if (player.freeRoam) {
+      this.el.postureBadge.textContent = 'FREE WALK • EXPLORE BATTLEFIELD';
+      this.el.postureBadge.classList.remove('exposed');
+    } else if (!player.alive) {
       this.el.postureBadge.textContent = 'KILLED IN ACTION';
       this.el.postureBadge.classList.add('exposed');
     } else if (isCampaign && campaignInfo) {

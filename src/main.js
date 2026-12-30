@@ -31,20 +31,26 @@ import { HUDController } from './hud.js';
 // =========================================================
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// Cap pixelRatio at 1.25 and use PCFShadowMap for silky high-FPS rendering without Retina fill-rate lag
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x767c7f);
+scene.background = new THREE.Color(0x5e5c68);
 
 const camera = new THREE.PerspectiveCamera(PLAYER.HIP_FOV, window.innerWidth / window.innerHeight, 0.06, 220);
 scene.add(camera);
 
+let skyDome = null;
+
 function renderScene() {
+  if (skyDome) {
+    skyDome.position.set(camera.position.x, -4, camera.position.z);
+  }
   renderer.render(scene, camera);
 }
 
@@ -60,6 +66,63 @@ window.addEventListener('resize', () => {
 const textures = createTextures();
 const assets = new AssetLibrary(renderer);
 Soldier.setAssetLibrary(assets);
+
+// Shared Simple Starry Dawn Sky Dome across ALL maps (WW1 Trenches, Main Campaign, D-Day Omaha Beach)
+skyDome = new THREE.Mesh(
+  new THREE.SphereGeometry(165, 24, 16),
+  new THREE.MeshBasicMaterial({ map: textures.sky, side: THREE.BackSide, fog: false, depthWrite: false })
+);
+skyDome.renderOrder = -2;
+{
+  // Crisp pinpoint starfield dome (1 draw call, zero texture magnification blur!)
+  const starCount = 340;
+  const starPositions = new Float32Array(starCount * 3);
+  const starColors = new Float32Array(starCount * 3);
+  let seed = 19170406;
+  const sRand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const palette = [
+    [1.0, 1.0, 1.0],
+    [0.84, 0.91, 1.0],
+    [1.0, 0.94, 0.82],
+    [0.78, 0.87, 1.0],
+  ];
+  for (let i = 0; i < starCount; i++) {
+    const az = sRand() * Math.PI * 2;
+    const elev = 0.14 + Math.pow(sRand(), 0.72) * (Math.PI * 0.46); // Upper twilight sky above dawn glow
+    const r = 152;
+    const cosE = Math.cos(elev);
+    starPositions[i * 3] = Math.cos(az) * cosE * r;
+    starPositions[i * 3 + 1] = Math.sin(elev) * r;
+    starPositions[i * 3 + 2] = Math.sin(az) * cosE * r;
+
+    const horizonFade = THREE.MathUtils.clamp((elev - 0.12) / 0.34, 0.18, 1.0);
+    const bright = (0.45 + sRand() * 0.55) * horizonFade;
+    const c = palette[Math.floor(sRand() * palette.length)];
+    starColors[i * 3] = c[0] * bright;
+    starColors[i * 3 + 1] = c[1] * bright;
+    starColors[i * 3 + 2] = c[2] * bright;
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+  starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
+  const starMat = new THREE.PointsMaterial({
+    size: 2.0,
+    sizeAttenuation: false,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.92,
+    fog: false,
+    depthWrite: false,
+  });
+  const starPoints = new THREE.Points(starGeo, starMat);
+  starPoints.renderOrder = -1;
+  skyDome.add(starPoints);
+}
+scene.add(skyDome);
+
 const world = buildWorld(scene, textures, assets);
 const sound = new SoundEngine();
 const effects = new EffectsManager(scene, sound);
@@ -69,22 +132,22 @@ const hud = new HUDController();
 
 function applyAtmosphereForMode(mode) {
   if (mode === 'campaign') {
-    scene.background = new THREE.Color(0x889390);
+    scene.background = new THREE.Color(0x646774);
     if (scene.fog) {
-      scene.fog.color.setHex(0x8d958c);
-      scene.fog.density = 0.015;
+      scene.fog.color.setHex(0x646774);
+      scene.fog.density = 0.013;
     }
   } else if (mode === 'dday') {
-    scene.background = new THREE.Color(0x8c9da8);
+    scene.background = new THREE.Color(0x6a7284);
     if (scene.fog) {
-      scene.fog.color.setHex(0x95a4ad);
-      scene.fog.density = 0.0072;
+      scene.fog.color.setHex(0x6a7284);
+      scene.fog.density = 0.0068;
     }
   } else {
-    scene.background = new THREE.Color(0x767c7f);
+    scene.background = new THREE.Color(0x5e5c68);
     if (scene.fog) {
-      scene.fog.color.setHex(0x7c7d78);
-      scene.fog.density = 0.0125;
+      scene.fog.color.setHex(0x5e5c68);
+      scene.fog.density = 0.011;
     }
   }
 }
@@ -103,9 +166,13 @@ let allSoldiers = [];
 // =========================================================
 const game = {
   mode: 'menu',          // 'menu' | 'playing' | 'paused' | 'ended'
-  scenario: 'duel',      // 'campaign' | 'duel' | 'defense'
-  phase: 'countdown',    // 'countdown' | 'live' | 'round_end'
+  scenario: 'duel',      // 'campaign' | 'duel' | 'defense' | 'dday'
+  phase: 'countdown',    // 'countdown' | 'live' | 'round_end' | 'postgame'
   phaseTimer: 0,
+  lastRoundWinner: null, // 'allies' | 'central' | null (for accurate 2v2 Retry Round)
+  splashPrimaryAction: null,
+  splashSecondaryAction: null,
+  splashSecondaryKey: 'KeyF',
   difficultyKey: 'veteran',
   factionId: 'us',       // 'us' | 'german'
   classId: 'rifleman',
@@ -595,7 +662,7 @@ function startMatch() {
     allyKills: 0,
   };
   hud.el.killFeed.innerHTML = '';
-  hud.hideRoundBanner();
+  clearEndSplash();
   world.resetDigging();
 
   if (game.scenario === 'campaign') {
@@ -689,6 +756,7 @@ function startMatch() {
 function startDefenseWave(waveIdx, isFirstWave = false) {
   effects.clearRoundObjects();
   world.resetMines();
+  player.freeRoam = false;
   if (isFirstWave) {
     world.resetDestructibles();
     player.resetForRound(0.0);
@@ -699,6 +767,11 @@ function startDefenseWave(waveIdx, isFirstWave = false) {
   } else {
     player.heal(35);
     weapons.resupplyForWave();
+    const centerNest = world.getMgNestById('mg_center');
+    if (centerNest) {
+      player.mountMg(centerNest);
+      weapons.switchWeapon('hmg');
+    }
   }
 
   game.waveIndex = waveIdx;
@@ -742,65 +815,169 @@ function startRound() {
   );
 }
 
+function isEndSplashActive() {
+  return game.mode === 'playing' && (game.phase === 'round_end' || game.phase === 'postgame');
+}
+
+function clearEndSplash() {
+  game.splashPrimaryAction = null;
+  game.splashSecondaryAction = null;
+  game.splashSecondaryKey = 'KeyF';
+  game.lastRoundWinner = null;
+  hud.hideRoundBanner();
+}
+
+function buildCombatStatsHtml(allyLabel = 'ALLY') {
+  const acc =
+    game.stats.shotsFired > 0
+      ? Math.round((game.stats.shotsHit / game.stats.shotsFired) * 100)
+      : 0;
+  return (
+    `<span>KILLS <b>${game.stats.playerKills}</b></span>` +
+    `<span>HEADSHOTS <b>${game.stats.headshots}</b></span>` +
+    `<span>ACCURACY <b>${acc}%</b></span>` +
+    `<span>${allyLabel} KILLS <b>${game.stats.allyKills}</b></span>`
+  );
+}
+
+function enterFreeWalkSplash({
+  kicker,
+  title,
+  subtitle,
+  tone = 'neutral',
+  statsHtml = '',
+  primaryLabel = 'RETRY [ENTER]',
+  onPrimary = null,
+  secondaryLabel = '',
+  secondaryKey = 'KeyF',
+  onSecondary = null,
+  isPostgame = false,
+}) {
+  game.phase = isPostgame ? 'postgame' : 'round_end';
+  game.phaseTimer = 0;
+  game.holdingInteract = false;
+  game.smokingTimer = 0;
+  isMouseDown = false;
+  weapons.setAds(false);
+  player.enableFreeRoam();
+  game.splashPrimaryAction = onPrimary;
+  game.splashSecondaryAction = onSecondary;
+  game.splashSecondaryKey = secondaryKey;
+  exitPointerLockSafe();
+  hud.showEndSplash({
+    kicker,
+    title,
+    subtitle,
+    tone,
+    statsHtml,
+    primaryLabel,
+    secondaryLabel,
+    showMenu: true,
+  });
+}
+
 function checkRoundOutcome() {
   if (game.phase !== 'live') return;
+  const faction = getPlayerFaction();
 
   if (game.scenario === 'dday') {
     if (!player.alive) {
-      game.phase = 'round_end';
-      game.phaseTimer = 3.2;
       sound.playRoundHorn(false);
-      hud.showRoundBanner(
-        'OMAHA BEACH • JUNE 6, 1944',
-        'FALLEN ON THE BEACH',
-        ddayManager.role === 'attacker' ? 'Pinned down under Atlantic Wall fire' : 'Bunker WN-62 overrun',
-        'defeat'
-      );
+      enterFreeWalkSplash({
+        kicker: 'OMAHA BEACH • JUNE 6, 1944',
+        title: 'FALLEN ON THE BEACH',
+        subtitle:
+          ddayManager.role === 'attacker'
+            ? 'Pinned down under Atlantic Wall fire — explore the beach or retry the landing'
+            : 'Bunker WN-62 overrun — walk the sector or retry defense',
+        tone: 'defeat',
+        statsHtml: buildCombatStatsHtml('SQUAD'),
+        primaryLabel: 'RETRY LANDING [ENTER]',
+        onPrimary: () => startMatch(),
+        isPostgame: true,
+      });
       return;
     }
     const obj = ddayManager.getObjectiveState(player.position);
     if (obj.hostilesLeft === 0) {
-      game.phase = 'round_end';
-      game.phaseTimer = 3.8;
       sound.playRoundHorn(true);
-      hud.showRoundBanner(
-        'JUNE 6, 1944 • SECTOR SECURED',
-        ddayManager.role === 'attacker' ? 'OMAHA BEACH CAPTURED!' : 'BEACHHEAD REPELLED!',
-        ddayManager.role === 'attacker'
-          ? 'Both Atlantic Wall Concrete Bunkers WN-62 cleared — Allied banner raised!'
-          : 'Allied landing assault broken on the Normandy shingle!',
-        'victory'
-      );
+      enterFreeWalkSplash({
+        kicker: 'JUNE 6, 1944 • SECTOR SECURED',
+        title: ddayManager.role === 'attacker' ? 'OMAHA BEACH CAPTURED!' : 'BEACHHEAD REPELLED!',
+        subtitle:
+          ddayManager.role === 'attacker'
+            ? 'Both Atlantic Wall Concrete Bunkers WN-62 cleared — walk Omaha Beach freely!'
+            : 'Allied landing assault broken on the Normandy shingle!',
+        tone: 'victory',
+        statsHtml: buildCombatStatsHtml('SQUAD'),
+        primaryLabel: 'PLAY AGAIN [ENTER]',
+        onPrimary: () => startMatch(),
+        isPostgame: true,
+      });
     }
     return;
   }
 
   if (game.scenario === 'defense') {
     if (!player.alive) {
-      game.phase = 'round_end';
-      game.phaseTimer = 3.2;
       sound.playRoundHorn(false);
-      hud.showRoundBanner(
-        `WAVE ${game.waveIndex + 1} / ${DEFENSE_WAVES.length}`,
-        'TRENCH OVERRUN',
-        'You fell defending the line',
-        'defeat'
-      );
+      const failedWave = game.waveIndex;
+      enterFreeWalkSplash({
+        kicker: `WAVE ${failedWave + 1} / ${DEFENSE_WAVES.length} • LINE BREACHED`,
+        title: 'TRENCH OVERRUN',
+        subtitle: 'Walk the trenches freely, retry this wave, or restart from Wave 1',
+        tone: 'defeat',
+        statsHtml: buildCombatStatsHtml(faction.allyProfile.shortName.toUpperCase()),
+        primaryLabel: `RETRY WAVE ${failedWave + 1} [ENTER]`,
+        onPrimary: () => {
+          clearEndSplash();
+          startDefenseWave(failedWave, true);
+          requestPointerLockSafe();
+        },
+        secondaryLabel: 'RESTART WAVE 1 [F]',
+        secondaryKey: 'KeyF',
+        onSecondary: () => startMatch(),
+        isPostgame: true,
+      });
       return;
     }
     if (defenseManager.isWaveCleared()) {
-      game.phase = 'round_end';
-      game.phaseTimer = 3.6;
       sound.playRoundHorn(true);
-      const isFinal = game.waveIndex >= DEFENSE_WAVES.length - 1;
-      hud.showRoundBanner(
-        `WAVE ${game.waveIndex + 1} REPELLED`,
-        isFinal ? 'LINE HELD!' : 'WAVE CLEARED',
-        isFinal
-          ? 'All 5 enemy waves broken across No Man\'s Land!'
-          : 'Fresh 100rd HMG belts, +35 HP & re-armed line mines inbound!',
-        'victory'
-      );
+      const curWave = game.waveIndex;
+      const isFinal = curWave >= DEFENSE_WAVES.length - 1;
+      if (isFinal) {
+        enterFreeWalkSplash({
+          kicker: `ALL ${DEFENSE_WAVES.length} WAVES REPELLED`,
+          title: `${faction.shortLabel} LINE HELD!`,
+          subtitle: 'All 5 enemy waves broken across No Man\'s Land — explore the battlefield freely!',
+          tone: 'victory',
+          statsHtml: buildCombatStatsHtml(faction.allyProfile.shortName.toUpperCase()),
+          primaryLabel: 'PLAY AGAIN [ENTER]',
+          onPrimary: () => startMatch(),
+          isPostgame: true,
+        });
+      } else {
+        enterFreeWalkSplash({
+          kicker: `WAVE ${curWave + 1} OF ${DEFENSE_WAVES.length} REPELLED`,
+          title: 'WAVE CLEARED!',
+          subtitle: 'Walk around freely, or launch the next wave with fresh 100rd belts & +35 HP!',
+          tone: 'victory',
+          primaryLabel: `NEXT WAVE (${curWave + 2}/${DEFENSE_WAVES.length}) [ENTER]`,
+          onPrimary: () => {
+            clearEndSplash();
+            startDefenseWave(curWave + 1, false);
+            requestPointerLockSafe();
+          },
+          secondaryLabel: `RETRY WAVE ${curWave + 1} [F]`,
+          secondaryKey: 'KeyF',
+          onSecondary: () => {
+            clearEndSplash();
+            startDefenseWave(curWave, true);
+            requestPointerLockSafe();
+          },
+          isPostgame: false,
+        });
+      }
     }
     return;
   }
@@ -809,74 +986,97 @@ function checkRoundOutcome() {
   const hostileAlive = (enemy1.alive ? 1 : 0) + (enemy2.alive ? 1 : 0);
   const playerIsUs = game.factionId === 'us';
 
-  if (hostileAlive === 0) {
-    if (playerIsUs) game.alliesScore += 1;
-    else game.centralScore += 1;
-    game.phase = 'round_end';
-    game.phaseTimer = MATCH.ROUND_END_DELAY;
-    sound.playRoundHorn(true);
-    hud.showRoundBanner(
-      `ROUND ${game.roundNumber} COMPLETE`,
-      playerIsUs ? 'U.S. VICTORY' : 'GERMAN VICTORY',
-      `Score: U.S. ${game.alliesScore} — ${game.centralScore} German`,
-      'victory'
-    );
-  } else if (friendlyAlive === 0) {
-    if (playerIsUs) game.centralScore += 1;
-    else game.alliesScore += 1;
-    game.phase = 'round_end';
-    game.phaseTimer = MATCH.ROUND_END_DELAY;
-    sound.playRoundHorn(false);
-    hud.showRoundBanner(
-      `ROUND ${game.roundNumber} COMPLETE`,
-      playerIsUs ? 'GERMAN VICTORY' : 'U.S. VICTORY',
-      `Score: U.S. ${game.alliesScore} — ${game.centralScore} German`,
-      'defeat'
-    );
-  }
-}
-
-function advanceAfterRoundEnd() {
-  if (game.scenario === 'dday') {
-    game.mode = 'ended';
-    hud.hideRoundBanner();
-    exitPointerLockSafe();
-    hud.showDdaySummary(player.alive, ddayManager.role, game.stats, getPlayerFaction());
-    return;
-  }
-
-  if (game.scenario === 'defense') {
-    if (!player.alive) {
-      game.mode = 'ended';
-      hud.hideRoundBanner();
-      exitPointerLockSafe();
-      hud.showDefenseSummary(false, game.waveIndex + 1, DEFENSE_WAVES.length, game.stats, getPlayerFaction());
-      return;
+  if (hostileAlive === 0 || friendlyAlive === 0) {
+    const playerWonRound = hostileAlive === 0;
+    if (playerWonRound) {
+      if (playerIsUs) {
+        game.alliesScore += 1;
+        game.lastRoundWinner = 'allies';
+      } else {
+        game.centralScore += 1;
+        game.lastRoundWinner = 'central';
+      }
+    } else {
+      if (playerIsUs) {
+        game.centralScore += 1;
+        game.lastRoundWinner = 'central';
+      } else {
+        game.alliesScore += 1;
+        game.lastRoundWinner = 'allies';
+      }
     }
-    if (game.waveIndex >= DEFENSE_WAVES.length - 1) {
-      game.mode = 'ended';
-      hud.hideRoundBanner();
-      exitPointerLockSafe();
-      hud.showDefenseSummary(true, DEFENSE_WAVES.length, DEFENSE_WAVES.length, game.stats, getPlayerFaction());
-      return;
-    }
-    startDefenseWave(game.waveIndex + 1, false);
-    return;
-  }
 
-  if (game.alliesScore >= MATCH.ROUNDS_TO_WIN || game.centralScore >= MATCH.ROUNDS_TO_WIN) {
-    const playerWon =
-      game.factionId === 'us'
-        ? game.alliesScore >= MATCH.ROUNDS_TO_WIN
-        : game.centralScore >= MATCH.ROUNDS_TO_WIN;
-    game.mode = 'ended';
-    hud.hideRoundBanner();
-    exitPointerLockSafe();
-    hud.showMatchSummary(playerWon, game.alliesScore, game.centralScore, game.stats, getPlayerFaction());
-    return;
+    sound.playRoundHorn(playerWonRound);
+
+    const matchOver =
+      game.alliesScore >= MATCH.ROUNDS_TO_WIN || game.centralScore >= MATCH.ROUNDS_TO_WIN;
+    const scoreText = `Score: U.S. ${game.alliesScore} — ${game.centralScore} German`;
+
+    if (matchOver) {
+      const winnerLabel =
+        (playerWonRound && playerIsUs) || (!playerWonRound && !playerIsUs)
+          ? 'U.S. FORCES VICTORY'
+          : 'GERMAN EMPIRE VICTORY';
+      enterFreeWalkSplash({
+        kicker: playerWonRound ? 'MATCH COMPLETE • SECTOR SECURED' : 'MATCH COMPLETE • SECTOR LOST',
+        title: winnerLabel,
+        subtitle: `${scoreText} — Walk across No Man's Land & trenches freely!`,
+        tone: playerWonRound ? 'victory' : 'defeat',
+        statsHtml: buildCombatStatsHtml(faction.allyProfile.shortName.toUpperCase()),
+        primaryLabel: 'PLAY AGAIN [ENTER]',
+        onPrimary: () => startMatch(),
+        isPostgame: true,
+      });
+    } else if (playerWonRound) {
+      enterFreeWalkSplash({
+        kicker: `ROUND ${game.roundNumber} WON`,
+        title: playerIsUs ? 'U.S. ROUND VICTORY' : 'GERMAN ROUND VICTORY',
+        subtitle: `${scoreText} — Stroll the battlefield or advance to Round ${game.roundNumber + 1}!`,
+        tone: 'victory',
+        primaryLabel: `NEXT ROUND (${game.roundNumber + 1}) [ENTER]`,
+        onPrimary: () => {
+          clearEndSplash();
+          game.roundNumber += 1;
+          startRound();
+          requestPointerLockSafe();
+        },
+        secondaryLabel: 'RETRY ROUND [F]',
+        secondaryKey: 'KeyF',
+        onSecondary: () => {
+          if (game.lastRoundWinner === 'allies') game.alliesScore = Math.max(0, game.alliesScore - 1);
+          else if (game.lastRoundWinner === 'central') game.centralScore = Math.max(0, game.centralScore - 1);
+          clearEndSplash();
+          startRound();
+          requestPointerLockSafe();
+        },
+        isPostgame: false,
+      });
+    } else {
+      enterFreeWalkSplash({
+        kicker: `ROUND ${game.roundNumber} LOST`,
+        title: playerIsUs ? 'GERMAN ROUND VICTORY' : 'U.S. ROUND VICTORY',
+        subtitle: `${scoreText} — Walk around freely, retry Round ${game.roundNumber}, or continue`,
+        tone: 'defeat',
+        primaryLabel: `RETRY ROUND ${game.roundNumber} [ENTER]`,
+        onPrimary: () => {
+          if (game.lastRoundWinner === 'allies') game.alliesScore = Math.max(0, game.alliesScore - 1);
+          else if (game.lastRoundWinner === 'central') game.centralScore = Math.max(0, game.centralScore - 1);
+          clearEndSplash();
+          startRound();
+          requestPointerLockSafe();
+        },
+        secondaryLabel: `NEXT ROUND (${game.roundNumber + 1}) [N]`,
+        secondaryKey: 'KeyN',
+        onSecondary: () => {
+          clearEndSplash();
+          game.roundNumber += 1;
+          startRound();
+          requestPointerLockSafe();
+        },
+        isPostgame: false,
+      });
+    }
   }
-  game.roundNumber += 1;
-  startRound();
 }
 
 // =========================================================
@@ -1160,7 +1360,14 @@ function exitPointerLockSafe() {
 
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  if (!locked && game.mode === 'playing' && !game.chatOpen && !game.satchelOpen && !game.coopOpen) {
+  if (
+    !locked &&
+    game.mode === 'playing' &&
+    !game.chatOpen &&
+    !game.satchelOpen &&
+    !game.coopOpen &&
+    !isEndSplashActive()
+  ) {
     game.mode = 'paused';
     game.holdingInteract = false;
     isMouseDown = false;
@@ -1176,6 +1383,7 @@ canvas.addEventListener('mousedown', (e) => {
     requestPointerLockSafe();
     return;
   }
+  if (isEndSplashActive()) return; // Free-walk look mode: don't fire guns while exploring post-round!
   if (e.button === 0) {
     isMouseDown = true;
     if (game.scenario !== 'campaign' || weapons.state.current !== 'sapper') {
@@ -1262,6 +1470,34 @@ window.addEventListener('keydown', (e) => {
 
   if (game.mode !== 'playing') return;
 
+  // End-of-round & post-game free-walk action splash shortcuts (WASD + Space still move & jump freely!)
+  if (isEndSplashActive()) {
+    if (code === 'Enter' && game.splashPrimaryAction) {
+      e.preventDefault();
+      game.splashPrimaryAction();
+      return;
+    }
+    if (code === game.splashSecondaryKey && game.splashSecondaryAction) {
+      e.preventDefault();
+      game.splashSecondaryAction();
+      return;
+    }
+    if (code === 'Space') {
+      e.preventDefault();
+      player.jump(sound);
+      return;
+    }
+    if (code === 'KeyC') {
+      player.toggleCrouch();
+      return;
+    }
+    if (code === 'KeyZ' || code === 'KeyX') {
+      player.toggleProne();
+      return;
+    }
+    return;
+  }
+
   // Main Campaign specific Big Walk controls (Proximity Chat, Voice Hail, Call Over, Satchel, Hold E to Defuse!)
   if (game.scenario === 'campaign') {
     if (code === 'KeyT') {
@@ -1300,10 +1536,34 @@ window.addEventListener('keydown', (e) => {
         const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
         const res = campaignManager.tryTapInteract(player.position, lookDir);
         if (res && res.type === 'extract') {
-          game.mode = 'ended';
-          game.holdingInteract = false;
-          exitPointerLockSafe();
-          hud.showCampaignSummary(campaignManager, getPlayerFaction());
+          const counts = campaignManager.getTrinketCategoryCounts();
+          const allDone =
+            campaignManager.minesDefused >= campaignManager.mines.length &&
+            campaignManager.collectedIds.size >= campaignManager.trinkets.length;
+          const statsHtml =
+            `<span>MINES <b>${campaignManager.minesDefused}/${campaignManager.mines.length}</b></span>` +
+            `<span>WATCHES <b>${counts.watch}/4</b></span>` +
+            `<span>CIGARS <b>${counts.cigar}/4</b></span>` +
+            `<span>GOLD <b>${counts.gold}/4</b></span>` +
+            `<span>HAUL <b>${campaignManager.totalGoldValue} ₣</b></span>`;
+          enterFreeWalkSplash({
+            kicker: allDone ? 'SECTOR 100% CLEARED' : 'WALKING PATROL TALLY',
+            title: `${getPlayerFaction().shortLabel} PATROL COMPLETE`,
+            subtitle: 'Keep strolling the quiet valley, start a fresh patrol, or return to menu',
+            tone: 'victory',
+            statsHtml,
+            primaryLabel: 'PLAY AGAIN [ENTER]',
+            onPrimary: () => startMatch(),
+            secondaryLabel: 'KEEP WALKING [F]',
+            secondaryKey: 'KeyF',
+            onSecondary: () => {
+              clearEndSplash();
+              game.phase = 'live';
+              player.freeRoam = false;
+              requestPointerLockSafe();
+            },
+            isPostgame: true,
+          });
         }
       }
       return;
@@ -1370,9 +1630,7 @@ window.addEventListener('keydown', (e) => {
     blowTrenchWhistle();
   } else if (code === 'Space') {
     e.preventDefault();
-    if (game.phase === 'round_end' && game.phaseTimer < MATCH.ROUND_END_DELAY - 0.8) {
-      advanceAfterRoundEnd();
-    } else if (player.alive) {
+    if (player.alive || player.freeRoam) {
       if (player.mountedMg) {
         player.dismountMg(false);
         weapons.switchWeapon('revolver');
@@ -1593,6 +1851,24 @@ function returnToMainMenu() {
 document.getElementById('btn-mainmenu').addEventListener('click', returnToMainMenu);
 document.getElementById('btn-end-menu').addEventListener('click', returnToMainMenu);
 
+// Interactive Free-Walk Splash Screen Buttons (Retry / Next Round / Next Wave / Main Menu)
+document.getElementById('btn-splash-primary').addEventListener('click', (e) => {
+  e.stopPropagation();
+  e.currentTarget.blur();
+  if (game.splashPrimaryAction) game.splashPrimaryAction();
+});
+document.getElementById('btn-splash-secondary').addEventListener('click', (e) => {
+  e.stopPropagation();
+  e.currentTarget.blur();
+  if (game.splashSecondaryAction) game.splashSecondaryAction();
+});
+document.getElementById('btn-splash-menu').addEventListener('click', (e) => {
+  e.stopPropagation();
+  e.currentTarget.blur();
+  clearEndSplash();
+  returnToMainMenu();
+});
+
 document.getElementById('opt-sens').addEventListener('input', (e) => {
   const val = parseFloat(e.target.value);
   player.sensitivity = 0.0021 * val;
@@ -1754,11 +2030,6 @@ function animate(now) {
         game.phase = 'live';
         hud.hideRoundBanner();
       }
-    } else if (game.phase === 'round_end') {
-      game.phaseTimer -= dt;
-      if (game.phaseTimer <= 0) {
-        advanceAfterRoundEnd();
-      }
     }
 
     const isLive = game.phase === 'live';
@@ -1766,10 +2037,10 @@ function animate(now) {
       firePlayerWeapon();
     }
 
-    // Tick beach Teller mines!
+    // Tick beach Teller mines (only trip while round is live so post-game free walk is safe!)
     for (const m of ddayManager.landmines) {
       if (!m.armed) continue;
-      if (player.alive && m.triggeredTimer < 0) {
+      if (isLive && player.alive && m.triggeredTimer < 0) {
         const mDist = Math.hypot(player.position.x - m.pos.x, player.position.z - m.pos.z);
         if (mDist < MINES.TRIGGER_RADIUS && Math.abs(player.feetY - m.pos.y) < 0.75) {
           sound.playMineClick();
@@ -1883,11 +2154,6 @@ function animate(now) {
         hud.showCallout(`${allySoldier.shortName}: "Whistle's up! Eyes on the enemy parapet!"`);
       }
     }
-  } else if (game.phase === 'round_end') {
-    game.phaseTimer -= dt;
-    if (game.phaseTimer <= 0) {
-      advanceAfterRoundEnd();
-    }
   }
 
   const isLive = game.phase === 'live';
@@ -1897,10 +2163,10 @@ function animate(now) {
     firePlayerWeapon();
   }
 
-  // Tick triggered landmine fuse delays + check if player stepped onto an armed mine in No Man's Land!
+  // Tick triggered landmine fuse delays + check if player stepped onto an armed mine while live!
   for (const m of world.landmines) {
     if (!m.armed) continue;
-    if (player.alive && player.inNoMansLand && m.triggeredTimer < 0) {
+    if (isLive && player.alive && player.inNoMansLand && m.triggeredTimer < 0) {
       const mDist = Math.hypot(player.position.x - m.pos.x, player.position.z - m.pos.z);
       if (mDist < MINES.TRIGGER_RADIUS && Math.abs(player.feetY - m.pos.y) < 0.7) {
         sound.playMineClick();

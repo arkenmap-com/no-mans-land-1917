@@ -10,4 +10,4 @@ All external 3D models and PBR textures used in this project are free and openly
 - **Revolver (`Revolver`)** — austincford via [Poly Pizza](https://poly.pizza/m/AnsEmKwuu7) (CC-BY)
 
 ## Environment PBR Textures & Trench Props
-- Mud, sandbag fabric, wood planks, corrugated iron, stone, concrete PBR texture sets, and trench/campaign props (`vintage_pocket_watch`, `vintage_oil_lamp`, `ammo_box`, `wooden_military_crate`, `dead_tree_trunk`, `wooden_table`, `cigarette_case`, `wooden_ladder`, `vintage_binocular`, `tree_stump`, `boulder`) — [Poly Haven](https://polyhaven.com/) (CC0 Public Domain)
+- Mud, sandbag fabric, wood planks, corrugated iron, stone, concrete PBR texture sets, and trench/campaign props (`vintage_pocket_watch`, `vintage_oil_lamp`, `ammo_box`, `wooden_military_crate`, `dead_tree_trunk`, `wooden_table`, `cigarette_case`, `vintage_binocular`, `tree_stump`, `boulder`) — [Poly Haven](https://polyhaven.com/) (CC0 Public Domain)

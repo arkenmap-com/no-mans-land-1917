@@ -256,7 +256,7 @@ export class DdayManager {
     // =========================================================
     // 1. NORMANDY TERRAIN (WET SURF -> GOLDEN BEACH -> GRASSY BLUFFS!)
     // =========================================================
-    const tGeo = new THREE.PlaneGeometry(104, 114, 108, 116);
+    const tGeo = new THREE.PlaneGeometry(104, 114, 72, 76);
     tGeo.rotateX(-Math.PI / 2);
     const posAttr = tGeo.attributes.position;
     const colors = new Float32Array(posAttr.count * 3);
@@ -314,7 +314,7 @@ export class DdayManager {
     // =========================================================
     // 2. ENGLISH CHANNEL ANIMATED SURF & DISTANT ALLIED ARMADA
     // =========================================================
-    const waterGeo = new THREE.PlaneGeometry(160, 86, 48, 32);
+    const waterGeo = new THREE.PlaneGeometry(160, 86, 20, 14);
     waterGeo.rotateX(-Math.PI / 2);
     const waterMat = new THREE.MeshStandardMaterial({
       color: 0x38535d,
@@ -520,7 +520,6 @@ export class DdayManager {
       const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.6, 7), darkWoodMat);
       log.position.set(rx, gy + 0.78, rz);
       log.rotation.x = 0.75; // Angled toward incoming landing craft
-      log.castShadow = true;
       this.root.add(log);
 
       const topMine = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.1, 10), mineBodyMat);
@@ -713,7 +712,6 @@ export class DdayManager {
           const bag = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.34), sandbagMat);
           bag.position.set(bx, gy + 0.12 + row * 0.23, bz);
           bag.rotation.y = ang;
-          bag.castShadow = true;
           bag.receiveShadow = true;
           this.root.add(bag);
         }

@@ -1078,14 +1078,10 @@ export class CampaignManager {
       }
 
       // Subtle warm golden glint beacon ring so explorers notice hidden trinkets in the mist!
-      const halo = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.26, 18), haloMat.clone());
+      const halo = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.26, 14), haloMat.clone());
       halo.rotation.x = -Math.PI / 2;
       halo.position.y = -0.02;
       tg.add(halo);
-
-      const glintLight = new THREE.PointLight(0xffd46b, 0.95, 3.8, 1.8);
-      glintLight.position.y = 0.25;
-      tg.add(glintLight);
 
       this.group.add(tg);
 
@@ -1096,7 +1092,6 @@ export class CampaignManager {
         group: tg,
         meshHolder,
         halo,
-        glintLight,
         bobPhase: rand() * Math.PI * 2,
       });
     }
@@ -1152,14 +1147,7 @@ export class CampaignManager {
           pillBino.rotation.y = 0.7;
           this.group.add(pillBino);
         }
-        // 3. Real GLTF weathered wooden ladder leaning against Ruined Stone Chapel wall & Broken Windmill!
-        const chapelLad = lib.cloneModel('woodenLadder', 2.45);
-        if (chapelLad) {
-          chapelLad.position.set(-20.4, getCampaignHeight(-20.4, 2.95), 2.95);
-          chapelLad.rotation.x = 0.24;
-          this.group.add(chapelLad);
-        }
-        // 4. Photoscanned gnarled tree stumps in North Orchard & near craters!
+        // 3. Photoscanned gnarled tree stumps in North Orchard & near craters!
         for (const [sx, sz, size, rot] of [
           [2.2, -27.2, 0.95, 0.4],
           [-4.2, -26.0, 1.25, 1.8],
