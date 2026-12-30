@@ -53,32 +53,49 @@ export class Soldier {
         : this.textures.faceClean
       : null;
 
+    const woolBump = this.textures?.woolBump || null;
+    const leatherBump = this.textures?.leatherBump || null;
+    const metalBump = this.textures?.gunmetalBump || null;
+    const woodTex = this.textures?.woodGrain || null;
+
     const tunicMat = new THREE.MeshStandardMaterial({
       map: tunicTex,
+      bumpMap: woolBump,
+      bumpScale: 0.015,
       color: tunicTex ? 0xffffff : isAllied ? 0x6f6347 : 0x515b53,
       roughness: 0.88,
       metalness: 0.04,
     });
     const woolMat = new THREE.MeshStandardMaterial({
+      bumpMap: woolBump,
+      bumpScale: 0.014,
       color: isAllied ? 0x6d6044 : 0x515d54,
       roughness: 0.9,
       metalness: 0.04,
     });
     const trouserMat = new THREE.MeshStandardMaterial({
+      bumpMap: woolBump,
+      bumpScale: 0.014,
       color: isAllied ? 0x5a4f38 : 0x454f48,
       roughness: 0.92,
     });
     const putteeMat = new THREE.MeshStandardMaterial({
+      bumpMap: isAllied ? woolBump : leatherBump,
+      bumpScale: 0.012,
       color: isAllied ? 0x74694d : 0x221d18, // Khaki leg wraps vs German leather jackboots
-      roughness: isAllied ? 0.92 : 0.62,
-      metalness: isAllied ? 0.02 : 0.14,
+      roughness: isAllied ? 0.92 : 0.56,
+      metalness: isAllied ? 0.02 : 0.16,
     });
     const webbingMat = new THREE.MeshStandardMaterial({
+      bumpMap: leatherBump,
+      bumpScale: 0.012,
       color: isAllied ? 0x8f8262 : 0x26211d, // Canvas webbing vs black German leather
-      roughness: isAllied ? 0.86 : 0.62,
-      metalness: isAllied ? 0.04 : 0.12,
+      roughness: isAllied ? 0.86 : 0.58,
+      metalness: isAllied ? 0.04 : 0.14,
     });
     const blanketMat = new THREE.MeshStandardMaterial({
+      bumpMap: woolBump,
+      bumpScale: 0.016,
       color: isAllied ? 0x534836 : 0x4b4c46,
       roughness: 0.95,
     });
@@ -92,33 +109,44 @@ export class Soldier {
       roughness: 0.82,
     });
     const bootMat = new THREE.MeshStandardMaterial({
+      bumpMap: leatherBump,
+      bumpScale: 0.012,
       color: 0x231d17,
-      roughness: 0.72,
-      metalness: 0.1,
+      roughness: 0.62,
+      metalness: 0.12,
     });
     const woodMat = new THREE.MeshStandardMaterial({
-      color: 0x5d3b22,
-      roughness: 0.74,
+      map: woodTex,
+      color: woodTex ? 0xffffff : 0x5d3b22,
+      roughness: 0.68,
     });
     const gunmetalMat = new THREE.MeshStandardMaterial({
+      bumpMap: metalBump,
+      bumpScale: 0.008,
       color: 0x2a2d32,
-      roughness: 0.42,
-      metalness: 0.82,
+      roughness: 0.38,
+      metalness: 0.86,
+      envMapIntensity: 1.25,
     });
     const canisterMat = new THREE.MeshStandardMaterial({
+      bumpMap: metalBump,
+      bumpScale: 0.01,
       color: 0x454c46,
-      roughness: 0.5,
-      metalness: 0.65,
+      roughness: 0.46,
+      metalness: 0.68,
     });
     const helmetMat = new THREE.MeshStandardMaterial({
+      bumpMap: metalBump,
+      bumpScale: 0.01,
       color:
         this.helmetType === 'brodie'
           ? 0x4c5340
           : this.helmetType === 'stahlhelm'
             ? 0x3d4642
             : 0x222326,
-      roughness: this.helmetType === 'pickelhaube' ? 0.34 : 0.52,
-      metalness: this.helmetType === 'pickelhaube' ? 0.25 : 0.55,
+      roughness: this.helmetType === 'pickelhaube' ? 0.3 : 0.44,
+      metalness: this.helmetType === 'pickelhaube' ? 0.28 : 0.62,
+      envMapIntensity: 1.2,
     });
     const brassMat = new THREE.MeshStandardMaterial({
       color: 0xcba54b,

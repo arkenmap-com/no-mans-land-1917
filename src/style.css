@@ -2032,3 +2032,15 @@ body {
   padding: 6px 10px !important;
   font-size: 11px !important;
 }
+
+.mac-dl-link {
+  text-decoration: none;
+  color: #f0cf78 !important;
+  font-size: 13px !important;
+  letter-spacing: 2px !important;
+  margin-top: 4px;
+}
+
+.mac-dl-link:hover {
+  color: #fff6d4 !important;
+}

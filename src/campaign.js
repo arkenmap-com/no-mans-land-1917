@@ -1136,7 +1136,66 @@ export class CampaignManager {
             this.group.add(log);
           }
         }
-        // Swap all 4 Rare Watches to the real photoscanned vintage brass pocket watch GLTF model!
+        // Photoscanned GLTF props enriching every Campaign landmark!
+        // 1. Base Camp rusted trench barrel stove + field table + vintage binoculars!
+        const baseY = getCampaignHeight(-2.6, 24.8);
+        const campStove = lib.cloneModel('barrelStove', 1.02);
+        if (campStove) {
+          campStove.position.set(-2.6, baseY, 24.8);
+          campStove.rotation.y = 0.5;
+          this.group.add(campStove);
+        }
+        const campTable = lib.cloneModelByMaxDim('woodenTable', 1.35);
+        if (campTable) {
+          campTable.position.set(3.4, getCampaignHeight(3.4, 24.6), 24.6);
+          campTable.rotation.y = -0.3;
+          this.group.add(campTable);
+        }
+        // 2. Concrete Pillbox weathered wooden officer table + vintage field binoculars!
+        const pillY = getCampaignHeight(-15.0, -22.6);
+        const pillBino = lib.cloneModelByMaxDim('binoculars', 0.25);
+        if (pillBino) {
+          pillBino.position.set(-14.55, pillY + 0.88, -22.55);
+          pillBino.rotation.y = 0.7;
+          this.group.add(pillBino);
+        }
+        // 3. Real GLTF weathered wooden ladder leaning against Ruined Stone Chapel wall & Broken Windmill!
+        const chapelLad = lib.cloneModel('woodenLadder', 2.45);
+        if (chapelLad) {
+          chapelLad.position.set(-20.4, getCampaignHeight(-20.4, 2.95), 2.95);
+          chapelLad.rotation.x = 0.24;
+          this.group.add(chapelLad);
+        }
+        // 4. Photoscanned gnarled tree stumps in North Orchard & near craters!
+        for (const [sx, sz, size, rot] of [
+          [2.2, -27.2, 0.95, 0.4],
+          [-4.2, -26.0, 1.25, 1.8],
+          [8.8, 12.2, 1.05, 2.4],
+        ]) {
+          const st = lib.cloneModelByMaxDim('treeStump', size);
+          if (st) {
+            st.position.set(sx, getCampaignHeight(sx, sz) - 0.06, sz);
+            st.rotation.y = rot;
+            this.group.add(st);
+          }
+        }
+        // 5. Rugged photoscanned mossy boulders around Ruined Chapel, Windmill Hill & shell craters!
+        for (const [bx, bz, bSize, bRot] of [
+          [-18.2, 2.6, 1.4, 0.2],
+          [-26.2, 8.8, 1.8, 1.5],
+          [14.2, -22.8, 1.65, 2.2],
+          [22.4, -18.2, 1.45, 0.9],
+          [-9.5, -14.5, 1.3, 3.1],
+          [9.2, -4.4, 1.2, 1.1],
+        ]) {
+          const b = lib.cloneModelByMaxDim('boulder', bSize);
+          if (b) {
+            b.position.set(bx, getCampaignHeight(bx, bz) - 0.14, bz);
+            b.rotation.y = bRot;
+            this.group.add(b);
+          }
+        }
+        // 6. Swap all 4 Rare Watches to the real photoscanned vintage pocket watch + 2 Fine Cigars to vintage metallic cigarette case!
         for (const tr of this.trinkets) {
           if (tr.category === 'watch') {
             const watchMesh = lib.cloneModelByMaxDim('pocketWatch', 0.28);
@@ -1146,6 +1205,15 @@ export class CampaignManager {
               }
               watchMesh.rotation.x = 0.28;
               tr.meshHolder.add(watchMesh);
+            }
+          } else if (tr.id === 'cigar_havana' || tr.id === 'cigar_belgian') {
+            const caseMesh = lib.cloneModelByMaxDim('cigaretteCase', 0.26);
+            if (caseMesh) {
+              while (tr.meshHolder.children.length > 0) {
+                tr.meshHolder.remove(tr.meshHolder.children[0]);
+              }
+              caseMesh.rotation.x = 0.22;
+              tr.meshHolder.add(caseMesh);
             }
           }
         }

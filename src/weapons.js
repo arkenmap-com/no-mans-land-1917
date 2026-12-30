@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { CLASSES, FACTIONS, WEAPONS } from './constants.js';
 
 export class WeaponSystem {
-  constructor(camera, sound, effects) {
+  constructor(camera, sound, effects, textures = null) {
     this.camera = camera;
     this.sound = sound;
     this.effects = effects;
+    this.textures = textures;
 
     // Root viewmodel group attached to camera
     this.root = new THREE.Group();
@@ -154,32 +155,45 @@ export class WeaponSystem {
     const g = new THREE.Group();
 
     const woodMat = new THREE.MeshStandardMaterial({
-      color: 0x5c3921,
-      roughness: 0.72,
+      map: this.textures?.woodGrain || null,
+      color: this.textures?.woodGrain ? 0xffffff : 0x5c3921,
+      roughness: 0.64,
       metalness: 0.06,
     });
     const darkWoodMat = new THREE.MeshStandardMaterial({
-      color: 0x432816,
-      roughness: 0.78,
+      map: this.textures?.woodGrain || null,
+      color: 0x8a6448,
+      roughness: 0.72,
     });
     const gunmetalMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.gunmetalBump || null,
+      bumpScale: 0.006,
       color: 0x2a2d30,
-      roughness: 0.42,
-      metalness: 0.78,
+      roughness: 0.36,
+      metalness: 0.85,
+      envMapIntensity: 1.25,
     });
     const brassMat = new THREE.MeshStandardMaterial({
-      color: 0xb69043,
-      roughness: 0.35,
-      metalness: 0.85,
+      bumpMap: this.textures?.gunmetalBump || null,
+      bumpScale: 0.004,
+      color: 0xc29a48,
+      roughness: 0.28,
+      metalness: 0.9,
+      envMapIntensity: 1.3,
     });
     const sleeveMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.woolBump || null,
+      bumpScale: 0.015,
       color: 0x675b42, // Updates dynamically for U.S. khaki vs German feldgrau!
       roughness: 0.92,
     });
     this.sleeveMaterials.push(sleeveMat);
     const handMat = new THREE.MeshStandardMaterial({
-      color: 0xc29978,
-      roughness: 0.85,
+      bumpMap: this.textures?.leatherBump || null,
+      bumpScale: 0.012,
+      color: 0x4b3322, // Worn brown WW1 leather trench gloves!
+      roughness: 0.68,
+      metalness: 0.08,
     });
 
     // Full wooden forend stock (signature SMLE full-length stock!)
@@ -314,19 +328,29 @@ export class WeaponSystem {
     const g = new THREE.Group();
 
     const gunmetalMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.gunmetalBump || null,
+      bumpScale: 0.006,
       color: 0x2f3338,
-      roughness: 0.38,
-      metalness: 0.82,
+      roughness: 0.32,
+      metalness: 0.88,
+      envMapIntensity: 1.3,
     });
     const gripMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.leatherBump || null,
+      bumpScale: 0.014,
       color: 0x2b221b,
-      roughness: 0.85,
+      roughness: 0.78,
     });
     const handMat = new THREE.MeshStandardMaterial({
-      color: 0xc29978,
-      roughness: 0.85,
+      bumpMap: this.textures?.leatherBump || null,
+      bumpScale: 0.012,
+      color: 0x4b3322,
+      roughness: 0.68,
+      metalness: 0.08,
     });
     const sleeveMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.woolBump || null,
+      bumpScale: 0.015,
       color: 0x675b42,
       roughness: 0.92,
     });
@@ -401,31 +425,42 @@ export class WeaponSystem {
     const g = new THREE.Group();
 
     const woodMat = new THREE.MeshStandardMaterial({
-      color: 0x623f24,
-      roughness: 0.74,
+      map: this.textures?.woodGrain || null,
+      color: this.textures?.woodGrain ? 0xffffff : 0x623f24,
+      roughness: 0.68,
     });
     const gunmetalMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.gunmetalBump || null,
+      bumpScale: 0.006,
       color: 0x2c3035,
-      roughness: 0.42,
-      metalness: 0.8,
+      roughness: 0.36,
+      metalness: 0.85,
+      envMapIntensity: 1.25,
     });
     const darkHoleMat = new THREE.MeshStandardMaterial({
       color: 0x101214,
       roughness: 0.9,
     });
     const magMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.gunmetalBump || null,
+      bumpScale: 0.005,
       color: 0x24272b,
-      roughness: 0.48,
-      metalness: 0.76,
+      roughness: 0.4,
+      metalness: 0.82,
     });
     const sleeveMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.woolBump || null,
+      bumpScale: 0.015,
       color: 0x675b42,
       roughness: 0.92,
     });
     this.sleeveMaterials.push(sleeveMat);
     const handMat = new THREE.MeshStandardMaterial({
-      color: 0xc29978,
-      roughness: 0.85,
+      bumpMap: this.textures?.leatherBump || null,
+      bumpScale: 0.012,
+      color: 0x4b3322,
+      roughness: 0.68,
+      metalness: 0.08,
     });
 
     // Wooden carbine stock & lower receiver cradle
@@ -679,10 +714,15 @@ export class WeaponSystem {
       roughness: 0.94,
     });
     const handMat = new THREE.MeshStandardMaterial({
-      color: 0xc29978,
-      roughness: 0.85,
+      bumpMap: this.textures?.leatherBump || null,
+      bumpScale: 0.012,
+      color: 0x4b3322,
+      roughness: 0.68,
+      metalness: 0.08,
     });
     const sleeveMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.woolBump || null,
+      bumpScale: 0.015,
       color: 0x675b42,
       roughness: 0.92,
     });
@@ -762,25 +802,55 @@ export class WeaponSystem {
     const g = new THREE.Group();
 
     const brassMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.gunmetalBump || null,
+      bumpScale: 0.004,
       color: 0xd0a94c,
-      roughness: 0.34,
-      metalness: 0.86,
+      roughness: 0.28,
+      metalness: 0.9,
+      envMapIntensity: 1.35,
       emissive: 0x000000,
       emissiveIntensity: 0,
     });
     const steelMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.gunmetalBump || null,
+      bumpScale: 0.006,
       color: 0x3b4046,
-      roughness: 0.42,
-      metalness: 0.82,
+      roughness: 0.36,
+      metalness: 0.86,
+      envMapIntensity: 1.25,
     });
     const dialMat = new THREE.MeshStandardMaterial({
-      color: 0xf4ecd8,
-      roughness: 0.48,
+      map: this.textures?.compassDial || null,
+      color: 0xffffff,
+      roughness: 0.42,
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xdff0ff,
+      roughness: 0.08,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.24,
+      envMapIntensity: 1.6,
     });
     const redNeedleMat = new THREE.MeshBasicMaterial({ color: 0xcc2c24 });
-    const gripMat = new THREE.MeshStandardMaterial({ color: 0x5c3921, roughness: 0.78 });
-    const handMat = new THREE.MeshStandardMaterial({ color: 0xc29978, roughness: 0.85 });
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x675b42, roughness: 0.92 });
+    const gripMat = new THREE.MeshStandardMaterial({
+      map: this.textures?.woodGrain || null,
+      color: 0xb8865c,
+      roughness: 0.72,
+    });
+    const handMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.leatherBump || null,
+      bumpScale: 0.012,
+      color: 0x4b3322, // Worn brown WW1 leather trench gloves!
+      roughness: 0.68,
+      metalness: 0.08,
+    });
+    const sleeveMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.woolBump || null,
+      bumpScale: 0.015,
+      color: 0x675b42,
+      roughness: 0.92,
+    });
     this.sleeveMaterials.push(sleeveMat);
 
     // === LEFT HAND: VINTAGE 1917 BRASS POCKET COMPASS ===
@@ -789,16 +859,33 @@ export class WeaponSystem {
     compassGroup.rotation.set(0.62, 0.22, -0.08);
     g.add(compassGroup);
 
-    const caseBody = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.058, 0.018, 18), brassMat);
+    const caseBody = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.058, 0.018, 24), brassMat);
     compassGroup.add(caseBody);
 
-    const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.004, 18), dialMat);
-    dial.position.y = 0.009;
+    const bezelRing = new THREE.Mesh(new THREE.TorusGeometry(0.054, 0.0055, 8, 24), brassMat);
+    bezelRing.rotation.x = Math.PI / 2;
+    bezelRing.position.y = 0.01;
+    compassGroup.add(bezelRing);
+
+    const dial = new THREE.Mesh(new THREE.CircleGeometry(0.049, 24), dialMat);
+    dial.rotation.x = -Math.PI / 2;
+    dial.position.y = 0.011;
     compassGroup.add(dial);
 
+    // Reflective glass crystal over the engraved 1917 compass rose!
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.051, 24), glassMat);
+    glass.rotation.x = -Math.PI / 2;
+    glass.position.y = 0.017;
+    compassGroup.add(glass);
+
+    // Brass pocket lanyard ring at top
+    const bail = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.003, 6, 12), brassMat);
+    bail.position.set(0, 0.01, -0.068);
+    compassGroup.add(bail);
+
     // Open brass hinged compass lid tilted gently back so full face & live North needle stay crystal clear!
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.008, 18), brassMat);
-    lid.position.set(0, 0.048, -0.056);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.007, 24), brassMat);
+    lid.position.set(0, 0.048, -0.058);
     lid.rotation.x = 1.48;
     compassGroup.add(lid);
 

@@ -592,5 +592,179 @@ export function createTextures() {
     textures.tunnelSign = tex;
   }
 
+  // 12. High-Resolution 1917 Antique Brass Officer's Compass Rose Dial!
+  {
+    const c = makeCanvas(512, 512);
+    const ctx = c.getContext('2d');
+    const cx = 256;
+    const cy = 256;
+
+    // Aged ivory/parchment dial radial patina
+    const rad = ctx.createRadialGradient(cx, cy, 20, cx, cy, 248);
+    rad.addColorStop(0.0, '#fbf5e4');
+    rad.addColorStop(0.76, '#eadbb8');
+    rad.addColorStop(1.0, '#bda476');
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Outer brass & ink degree rings
+    ctx.strokeStyle = '#3a2d1d';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 236, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 204, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 72 crisp degree tick marks around the dial
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * Math.PI * 2;
+      const major = i % 9 === 0;
+      const med = i % 3 === 0;
+      const r0 = major ? 194 : med ? 208 : 218;
+      ctx.strokeStyle = i === 54 ? '#b8241c' : '#2e2418';
+      ctx.lineWidth = major ? 4.5 : med ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * 234, cy + Math.sin(a) * 234);
+      ctx.stroke();
+    }
+
+    // Ornate 8-point nautical/military compass star
+    const drawPoint = (ang, len, wid, darkHalf) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(0, -len);
+      ctx.lineTo(wid, 0);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fillStyle = darkHalf ? '#2c2216' : '#a6823f';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, -len);
+      ctx.lineTo(-wid, 0);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fillStyle = darkHalf ? '#755c31' : '#e0c994';
+      ctx.fill();
+      ctx.restore();
+    };
+    for (let k = 0; k < 4; k++) drawPoint((k * Math.PI) / 2 + Math.PI / 4, 112, 18, false);
+    for (let k = 0; k < 4; k++) drawPoint((k * Math.PI) / 2, 148, 22, true);
+
+    // Cardinal letters (Note: -Z is North -> top of canvas)
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 46px Georgia, serif';
+    ctx.fillStyle = '#b4231b';
+    ctx.fillText('N', cx, 82);
+    ctx.fillStyle = '#241c13';
+    ctx.font = 'bold 38px Georgia, serif';
+    ctx.fillText('S', cx, 430);
+    ctx.fillText('E', 430, cy);
+    ctx.fillText('W', 82, cy);
+
+    ctx.font = 'bold 16px monospace';
+    ctx.fillStyle = '#5a472e';
+    ctx.fillText('1917 • MK III', cx, 326);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    textures.compassDial = tex;
+  }
+
+  // 13. Oiled Walnut Rifle-Stock Wood Grain Texture
+  {
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    const rand = mulberry32(3031917);
+    ctx.fillStyle = '#5e3a20';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 160; i++) {
+      const y = rand() * 256;
+      const h = 1 + rand() * 4;
+      ctx.fillStyle = rand() > 0.45 ? 'rgba(34, 18, 9, 0.24)' : 'rgba(128, 84, 48, 0.16)';
+      ctx.fillRect(0, y, 256, h);
+    }
+    for (let i = 0; i < 24; i++) {
+      ctx.strokeStyle = 'rgba(28, 14, 7, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      const sy = rand() * 256;
+      ctx.moveTo(0, sy);
+      ctx.bezierCurveTo(80, sy + (rand() - 0.5) * 28, 180, sy + (rand() - 0.5) * 28, 256, sy);
+      ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    textures.woodGrain = tex;
+  }
+
+  // 14. Brushed Blued Gunmetal & Oil-Wear Bump/Roughness Map
+  {
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    const rand = mulberry32(7921917);
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      const v = Math.floor(90 + rand() * 90);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.28)`;
+      ctx.fillRect(rand() * 256, rand() * 256, 12 + rand() * 44, 1 + rand() * 1.5);
+    }
+    for (let i = 0; i < 220; i++) {
+      const v = Math.floor(40 + rand() * 140);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.22)`;
+      ctx.beginPath();
+      ctx.arc(rand() * 256, rand() * 256, 2 + rand() * 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    textures.gunmetalBump = tex;
+  }
+
+  // 15. Worn Pebble-Grain Leather & Woven Wool Twill Bump Maps
+  {
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    const rand = mulberry32(551917);
+    ctx.fillStyle = '#7c7c7c';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2200; i++) {
+      const v = Math.floor(70 + rand() * 115);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.45)`;
+      ctx.beginPath();
+      ctx.arc(rand() * 256, rand() * 256, 1.4 + rand() * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    textures.leatherBump = tex;
+  }
+  {
+    const c = makeCanvas(128, 128);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 128, 128);
+    for (let i = -128; i < 256; i += 4) {
+      ctx.strokeStyle = i % 8 === 0 ? '#a8a8a8' : '#585858';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 128, 128);
+      ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 4);
+    textures.woolBump = tex;
+  }
+
   return textures;
 }

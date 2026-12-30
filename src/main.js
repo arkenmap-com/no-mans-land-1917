@@ -91,11 +91,39 @@ const assets = new AssetLibrary(renderer);
 const world = buildWorld(scene, textures, assets);
 const sound = new SoundEngine();
 const effects = new EffectsManager(scene, sound);
-const weapons = new WeaponSystem(camera, sound, effects);
+const weapons = new WeaponSystem(camera, sound, effects, textures);
 const player = new PlayerController(camera);
 const hud = new HUDController();
 
-// Start loading CC0 Poly Haven PBR normal/roughness maps & GLTF 3D props asynchronously!
+function applyAtmosphereForMode(mode) {
+  if (mode === 'campaign') {
+    scene.background = assets.skies.campaign || new THREE.Color(0x889390);
+    if (assets.envMaps.campaign) {
+      scene.environment = assets.envMaps.campaign;
+      scene.environmentIntensity = 0.78;
+    }
+    if (scene.fog) {
+      scene.fog.color.setHex(0x959d93);
+      scene.fog.density = 0.0135;
+    }
+  } else {
+    scene.background = assets.skies.combat || new THREE.Color(0x767c7f);
+    if (assets.envMaps.combat) {
+      scene.environment = assets.envMaps.combat;
+      scene.environmentIntensity = 0.72;
+    }
+    if (scene.fog) {
+      scene.fog.color.setHex(0x7c7d78);
+      scene.fog.density = 0.0115;
+    }
+  }
+}
+
+assets.onSkiesReady(() => {
+  applyAtmosphereForMode(game.mode === 'playing' && game.scenario === 'campaign' ? 'campaign' : 'combat');
+});
+
+// Start loading CC0 Poly Haven skies, PBR normal/roughness maps & GLTF 3D props asynchronously!
 assets.loadAll();
 
 let allySoldier = null;
@@ -560,12 +588,8 @@ function startMatch() {
     enemy1.setHitboxesEnabled(false);
     enemy2.setHitboxesEnabled(false);
 
-    // Warm misty dawn palette for Big Walk-inspired exploration
-    scene.background.setHex(0x889390);
-    if (scene.fog) {
-      scene.fog.color.setHex(0x8d958c);
-      scene.fog.density = 0.015;
-    }
+    // Warm misty photorealistic dawn sky & PMREM lighting for Big Walk-inspired exploration
+    applyAtmosphereForMode('campaign');
 
     campaignManager.start(game.factionId);
     effects.clearRoundObjects();
@@ -577,11 +601,7 @@ function startMatch() {
     campaignManager.stop();
     world.worldGroup.visible = true;
     allySoldier.root.visible = true;
-    scene.background.setHex(0x767c7f);
-    if (scene.fog) {
-      scene.fog.color.setHex(0x7c7d78);
-      scene.fog.density = 0.0125;
-    }
+    applyAtmosphereForMode('combat');
     world.setDefenseMode(game.scenario === 'defense');
 
     if (game.scenario === 'defense') {
@@ -1434,11 +1454,7 @@ function returnToMainMenu() {
   campaignManager.stop();
   world.worldGroup.visible = true;
   world.setDefenseMode(false);
-  scene.background.setHex(0x767c7f);
-  if (scene.fog) {
-    scene.fog.color.setHex(0x7c7d78);
-    scene.fog.density = 0.0125;
-  }
+  applyAtmosphereForMode('combat');
   defenseManager.disposePool();
   allySoldier.root.visible = true;
   enemy1.root.visible = true;
@@ -1497,6 +1513,14 @@ document.getElementById('menu-opt-vol').addEventListener('input', (e) => {
   sound.setVolume(val);
   document.getElementById('opt-vol').value = e.target.value;
 });
+
+// Hide the "Download for Mac (.PKG)" web button when already running inside the installed macOS app!
+{
+  const macBtn = document.getElementById('btn-mac-download');
+  if (macBtn && /Electron/i.test(navigator.userAgent)) {
+    macBtn.classList.add('hidden');
+  }
+}
 
 // Position soldiers cleanly for the animated title screen backdrop!
 aiManager.resetForRound(DIFFICULTIES.veteran, 3.2);

@@ -223,6 +223,14 @@ export function buildWorld(scene, textures, assets = null) {
   });
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   worldGroup.add(skyDome);
+  if (assets) {
+    assets.onSkiesReady((lib) => {
+      if (lib.skies.combat) {
+        skyMat.map = lib.skies.combat;
+        skyMat.needsUpdate = true;
+      }
+    });
+  }
 
   const hemiLight = new THREE.HemisphereLight(0xd2dde6, 0x625342, 1.45);
   scene.add(hemiLight);
@@ -1552,7 +1560,7 @@ export function buildWorld(scene, textures, assets = null) {
           c.placeholder.visible = false;
         }
       }
-      // Keep upright shattered dead trees standing cleanly, and scatter 3 properly-scaled fallen GLTF logs on the flanks!
+      // Keep upright shattered dead trees standing cleanly, and scatter 3 properly-scaled fallen GLTF logs, trench ladders, stove, stumps & binoculars!
       const fallenSpots = [
         { x: -11.2, z: 3.4, rot: 0.7 },
         { x: 11.4, z: -2.8, rot: -0.9 },
@@ -1565,6 +1573,40 @@ export function buildWorld(scene, textures, assets = null) {
           log.rotation.y = fs.rot;
           worldGroup.add(log);
         }
+      }
+      // Real GLTF shattered tree stumps in No Man's Land flanks
+      for (const [sx, sz, rot] of [
+        [-8.6, 2.2, 0.5],
+        [9.2, -3.5, 2.1],
+      ]) {
+        const st = lib.cloneModelByMaxDim('treeStump', 1.15);
+        if (st) {
+          st.position.set(sx, getNoMansLandHeight(sx, sz) - 0.06, sz);
+          st.rotation.y = rot;
+          worldGroup.add(st);
+        }
+      }
+      // Real GLTF wooden WW1 trench scaling ladders leaning against Home trench front wall!
+      for (const lx of [-4.6, 4.6]) {
+        const ladder = lib.cloneModel('woodenLadder', 1.72);
+        if (ladder) {
+          ladder.position.set(lx, TRENCH.STEP_Y, 13.18);
+          ladder.rotation.x = -0.22;
+          worldGroup.add(ladder);
+        }
+      }
+      // Real GLTF rusted trench barrel stove near dugout corner + vintage field binoculars on parapet sill!
+      const stove = lib.cloneModel('barrelStove', 0.96);
+      if (stove) {
+        stove.position.set(-6.3, TRENCH.FLOOR_Y, 15.5);
+        stove.rotation.y = 0.6;
+        worldGroup.add(stove);
+      }
+      const bino = lib.cloneModelByMaxDim('binoculars', 0.24);
+      if (bino) {
+        bino.position.set(0.54, TRENCH.SILL_Y + 0.02, 12.76);
+        bino.rotation.y = -0.4;
+        worldGroup.add(bino);
       }
     });
   }
@@ -1634,36 +1676,53 @@ export function buildWorld(scene, textures, assets = null) {
   // 8B. DEFENSE MODE: RAISED MG GUN PLATFORMS & MOUNTED HMGS
   // =========================================================
   const mgSteelMat = new THREE.MeshStandardMaterial({
+    bumpMap: textures.gunmetalBump || null,
+    bumpScale: 0.006,
     color: 0x2a2e32,
-    roughness: 0.42,
-    metalness: 0.84,
-  });
-  const mgTripodMat = new THREE.MeshStandardMaterial({
-    color: 0x26292c,
-    roughness: 0.56,
-    metalness: 0.78,
-  });
-  const mgBrassMat = new THREE.MeshStandardMaterial({
-    color: 0xc59f47,
     roughness: 0.34,
     metalness: 0.88,
+    envMapIntensity: 1.3,
+  });
+  const mgTripodMat = new THREE.MeshStandardMaterial({
+    bumpMap: textures.gunmetalBump || null,
+    bumpScale: 0.008,
+    color: 0x26292c,
+    roughness: 0.48,
+    metalness: 0.82,
+    envMapIntensity: 1.2,
+  });
+  const mgBrassMat = new THREE.MeshStandardMaterial({
+    bumpMap: textures.gunmetalBump || null,
+    bumpScale: 0.004,
+    color: 0xd0a94c,
+    roughness: 0.26,
+    metalness: 0.92,
+    envMapIntensity: 1.35,
   });
   const mgBeltClothMat = new THREE.MeshStandardMaterial({
+    bumpMap: textures.woolBump || null,
+    bumpScale: 0.015,
     color: 0x9b8c6b,
     roughness: 0.92,
   });
   const mgAmmoBoxMat = new THREE.MeshStandardMaterial({
+    bumpMap: textures.gunmetalBump || null,
+    bumpScale: 0.008,
     color: 0x3b4436,
-    roughness: 0.78,
-    metalness: 0.25,
+    roughness: 0.68,
+    metalness: 0.34,
   });
   const mgWoodGripMat = new THREE.MeshStandardMaterial({
-    color: 0x52341c,
-    roughness: 0.8,
+    map: textures.woodGrain || null,
+    color: textures.woodGrain ? 0xb58662 : 0x52341c,
+    roughness: 0.68,
   });
   const mgHandMat = new THREE.MeshStandardMaterial({
-    color: 0xc29978,
-    roughness: 0.85,
+    bumpMap: textures.leatherBump || null,
+    bumpScale: 0.014,
+    color: 0x4b3322, // Worn dark brown WW1 leather trench gloves on the MG spade grips!
+    roughness: 0.66,
+    metalness: 0.08,
   });
 
   function buildMountedMgNest({ id, x, forPlayer, label }) {
