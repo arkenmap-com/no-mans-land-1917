@@ -1394,6 +1394,8 @@ export class DdayManager {
       speed: isBunkerBuster ? 2.85 + Math.random() * 0.45 : 3.55 + Math.random() * 0.95,
       fireTimer: isBunkerBuster ? 3.2 + Math.random() * 2.2 : 1.7 + Math.random() * 1.4,
       aimingTimer: 0,
+      wireBreachTimer: 0,
+      wireTarget: null,
       deadTimer: 0,
     });
 
@@ -1597,25 +1599,25 @@ export class DdayManager {
     pos.x = THREE.MathUtils.clamp(pos.x, -36.5, 36.5);
     pos.z = THREE.MathUtils.clamp(pos.z, -39.5, 44.8);
 
-    // Concrete Seawall (Z = 0) collision — solid everywhere except breached gaps!
-    if (Math.abs(pos.z) < 0.72 + radius) {
+    // Concrete Seawall (Z = 0) collision — strictly solid everywhere (and across intact barbed wire!) except blown-open gaps!
+    const wallHalfZ = 0.78 + radius;
+    if (Math.abs(pos.z) < wallHalfZ) {
       let inOpenGap = false;
       for (const wb of this.wireBarriers) {
-        if (Math.abs(pos.x - wb.x) < 1.78 - radius * 0.5) {
-          if (wb.breached) {
-            inOpenGap = true;
-          }
+        if (wb.breached && Math.abs(pos.x - wb.x) < 1.82 - radius) {
+          inOpenGap = true;
           break;
         }
       }
       if (!inOpenGap) {
-        if (pos.z >= 0) pos.z = Math.max(pos.z, 0.72 + radius);
-        else pos.z = Math.min(pos.z, -(0.72 + radius));
+        if (pos.z >= 0) pos.z = wallHalfZ;
+        else pos.z = -wallHalfZ;
       }
     }
 
-    // Walk-in Atlantic Wall Concrete Bunkers (solid front/side/rear walls + OPEN 2.3m rear doorway!)
+    // Walk-in Atlantic Wall Concrete Bunkers (solid intact front/side/rear walls + OPEN 2.3m rear doorway!)
     for (const b of DDAY_BUNKERS) {
+      const bs = this.bunkerStructs.find((st) => st.id === b.id);
       const minX = b.cx - b.halfW;
       const maxX = b.cx + b.halfW;
       const minZ = b.cz - b.halfD;
@@ -1625,8 +1627,8 @@ export class DdayManager {
       if (!nearX || !nearZ) continue;
 
       const inDoorX = Math.abs(pos.x - b.cx) < 1.12 - radius * 0.4;
-      // Front wall (Z = maxZ) — always solid (firing slit is chest-high)
-      if (Math.abs(pos.z - maxZ) < 0.45 + radius && pos.x > minX - 0.2 && pos.x < maxX + 0.2) {
+      // Front wall (Z = maxZ) — solid unless shattered by a Bunker Buster / Bazooka!
+      if ((!bs || !bs.breached) && Math.abs(pos.z - maxZ) < 0.45 + radius && pos.x > minX - 0.2 && pos.x < maxX + 0.2) {
         pos.z = pos.z >= maxZ ? maxZ + 0.45 + radius : maxZ - 0.45 - radius;
       }
       // Rear wall (Z = minZ) — solid EXCEPT through the open rear blast doorway!
@@ -1777,6 +1779,103 @@ export class DdayManager {
     }
   }
 
+  // Hard physical barrier enforcement for AI soldiers (cannot walk through concrete seawall, intact wire, or intact bunker walls!)
+  _clampAiObstacles(pos, prevZ, radius = 0.46) {
+    pos.x = THREE.MathUtils.clamp(pos.x, -35.5, 35.5);
+    pos.z = THREE.MathUtils.clamp(pos.z, -38.5, 44.0);
+
+    const wallBand = 0.82 + radius;
+    const crossedWall =
+      (prevZ >= 0 && pos.z < wallBand) ||
+      (prevZ <= 0 && pos.z > -wallBand) ||
+      Math.abs(pos.z) < wallBand;
+    if (crossedWall) {
+      let inOpenGap = false;
+      for (const wb of this.wireBarriers) {
+        if (wb.breached && Math.abs(pos.x - wb.x) < 1.75 - radius) {
+          inOpenGap = true;
+          break;
+        }
+      }
+      if (!inOpenGap) {
+        pos.z = prevZ >= 0 ? Math.max(pos.z, wallBand) : Math.min(pos.z, -wallBand);
+      }
+    }
+
+    // Prevent AI attackers from walking straight through intact concrete bunker walls!
+    for (const bs of this.bunkerStructs) {
+      const b = bs.bunker;
+      const minX = b.cx - b.halfW;
+      const maxX = b.cx + b.halfW;
+      const minZ = b.cz - b.halfD;
+      const maxZ = b.cz + b.halfD;
+      if (pos.x < minX - radius - 0.1 || pos.x > maxX + radius + 0.1) continue;
+      if (pos.z < minZ - radius - 0.1 || pos.z > maxZ + radius + 0.1) continue;
+
+      if (!bs.breached && Math.abs(pos.z - maxZ) < 0.55 + radius) {
+        pos.z = prevZ >= maxZ ? maxZ + 0.55 + radius : maxZ - 0.55 - radius;
+      }
+      if (pos.z > minZ && pos.z < maxZ) {
+        if (Math.abs(pos.x - minX) < 0.45 + radius) {
+          pos.x = pos.x <= minX ? minX - 0.45 - radius : minX + 0.45 + radius;
+        }
+        if (Math.abs(pos.x - maxX) < 0.45 + radius) {
+          pos.x = pos.x >= maxX ? maxX + 0.45 + radius : maxX - 0.45 - radius;
+        }
+      }
+    }
+  }
+
+  // Navigate beach AI smoothly around the concrete seawall so they ONLY cross through blown-open barbed wire gaps!
+  _moveAiToward(soldier, goalX, goalZ, speed, dt) {
+    let navX = goalX;
+    let navZ = goalZ;
+
+    // If soldier is on the beach side (+Z) trying to advance past the concrete seawall (Z = 0)
+    if (soldier.position.z > 0.65 && goalZ < 0.65) {
+      const breachedGaps = this.wireBarriers.filter((wb) => wb.breached);
+      if (breachedGaps.length === 0) {
+        // No barbed wire has been blown up yet -> hold cover on the beach side of the concrete seawall!
+        navZ = Math.max(goalZ, 1.85);
+      } else {
+        // Pick the closest blown-open barbed wire gap and funnel strictly through its opening!
+        let bestGap = breachedGaps[0];
+        let bestD = Math.abs(soldier.position.x - bestGap.x);
+        for (const wb of breachedGaps) {
+          const d = Math.abs(soldier.position.x - wb.x);
+          if (d < bestD) {
+            bestD = d;
+            bestGap = wb;
+          }
+        }
+        if (Math.abs(soldier.position.x - bestGap.x) > 1.05) {
+          // Slide along the beach side of the wall until squarely lined up with the blown-open gap
+          navX = bestGap.x;
+          navZ = Math.max(1.75, Math.min(soldier.position.z, 3.2));
+        } else {
+          // Aligned with the blown-open wire gap — surge straight through it onto the bluffs!
+          navX = bestGap.x;
+          navZ = -2.4;
+        }
+      }
+    }
+
+    const dx = navX - soldier.position.x;
+    const dz = navZ - soldier.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= 0.45) return false;
+
+    const prevX = soldier.position.x;
+    const prevZ = soldier.position.z;
+    const step = Math.min(dist, speed * dt);
+    soldier.position.x += (dx / dist) * step;
+    soldier.position.z += (dz / dist) * step;
+    this._clampAiObstacles(soldier.position, prevZ, 0.46);
+    soldier.customFloorY = this.getPlayerFloorY(soldier.position.x, soldier.position.z);
+    soldier.facingYaw = lerpAngle(soldier.facingYaw, Math.atan2(-dx, -dz), Math.min(1, dt * 8));
+    return Math.hypot(soldier.position.x - prevX, soldier.position.z - prevZ) > 0.002;
+  }
+
   _updateAllies(dt, player) {
     const liveEnemies = this.getLiveEnemies();
 
@@ -1808,25 +1907,18 @@ export class DdayManager {
         continue;
       }
 
-      // Advance stage targets dynamically alongside player & seawall breaches!
+      // Advance stage targets dynamically alongside player & seawall breaches (strictly through blown-open wire gaps!)
       const desiredZ =
         this.breachedCount > 0
           ? Math.max(-24, Math.min(player.position.z + 2.5, -10))
-          : Math.max(2.2, Math.min(player.position.z + 1.5, 18));
+          : Math.max(2.1, Math.min(player.position.z + 1.5, 18));
 
-      const dx = b.laneX - s.position.x;
-      const dz = desiredZ - s.position.z;
-      const dist = Math.hypot(dx, dz);
+      const distToGoal = Math.hypot(b.laneX - s.position.x, desiredZ - s.position.z);
       let moving = false;
 
-      if (dist > 1.8) {
-        const spd = 3.6;
-        s.position.x += (dx / dist) * spd * dt;
-        s.position.z += (dz / dist) * spd * dt;
-        s.customFloorY = this.getPlayerFloorY(s.position.x, s.position.z);
-        s.facingYaw = lerpAngle(s.facingYaw, Math.atan2(-dx, -dz), Math.min(1, dt * 8));
-        s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.22, Math.min(1, dt * 8));
-        moving = true;
+      if (distToGoal > 1.8) {
+        moving = this._moveAiToward(s, b.laneX, desiredZ, 3.6, dt);
+        s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, moving ? 0.22 : 0.68, Math.min(1, dt * 8));
       } else {
         s.customFloorY = this.getPlayerFloorY(s.position.x, s.position.z);
         s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.68, Math.min(1, dt * 7));
@@ -1887,14 +1979,31 @@ export class DdayManager {
         }
         const aimPos = targetBs ? targetBs.targetWorld : player.getTargetPoints().chest;
 
-        // Breach any intact seawall wire gap along their advance path
-        for (const wb of this.wireBarriers) {
-          if (!wb.breached && Math.abs(s.position.z - wb.pos.z) < 2.4 && Math.abs(s.position.x - wb.x) < 2.8) {
-            this.breachWire(wb, false);
+        // If planting a demolition charge on an intact barbed wire gap to open the seawall for the invasion:
+        if (b.wireBreachTimer > 0 && b.wireTarget) {
+          if (b.wireTarget.breached) {
+            b.wireBreachTimer = 0;
+            b.wireTarget = null;
+          } else {
+            b.wireBreachTimer -= dt;
+            s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.62, Math.min(1, dt * 9));
+            s.setGlintIntensity(0.92);
+            if (b.wireBreachTimer <= 0) {
+              s.setGlintIntensity(0);
+              this.breachWire(b.wireTarget, false);
+              if (this.callbacks.onCallout) {
+                this.callbacks.onCallout(
+                  'SEAWALL BARBED WIRE BLOWN OPEN! American troops pouring through the breach up the bluffs!'
+                );
+              }
+              b.wireTarget = null;
+            }
+            s.updatePose(dt, 0, false);
+            continue;
           }
         }
 
-        // If telegraphing a Bunker-Buster shot, kneel & glow bright orange before launch!
+        // If telegraphing a Bunker-Buster rocket shot, kneel & glow bright orange before launch!
         if (b.aimingTimer > 0) {
           b.aimingTimer -= dt;
           const dxA = aimPos.x - s.position.x;
@@ -1913,17 +2022,35 @@ export class DdayManager {
         }
 
         s.setGlintIntensity(0);
-        const dx = b.laneX - s.position.x;
-        const dz = b.stopZ - s.position.z;
-        const dist = Math.hypot(dx, dz);
+
+        // If still on beach side and NO barbed wire gap has been blown open yet, head to the nearest barbed wire gap to blow it!
+        let navGoalX = b.laneX;
+        let navGoalZ = b.stopZ;
+        let nearIntactWire = null;
+        if (s.position.z > 0.65 && this.breachedCount === 0) {
+          const intactWires = this.wireBarriers.filter((wb) => !wb.breached);
+          if (intactWires.length > 0) {
+            intactWires.sort((a, c) => Math.abs(s.position.x - a.x) - Math.abs(s.position.x - c.x));
+            nearIntactWire = intactWires[0];
+            navGoalX = nearIntactWire.x;
+            navGoalZ = 2.2;
+          }
+        }
+
+        const dist = Math.hypot(navGoalX - s.position.x, navGoalZ - s.position.z);
         let moving = false;
-        if (dist > 1.8) {
-          s.position.x += (dx / dist) * b.speed * dt;
-          s.position.z += (dz / dist) * b.speed * dt;
-          s.customFloorY = getDdayHeight(s.position.x, s.position.z);
-          s.facingYaw = lerpAngle(s.facingYaw, Math.atan2(-dx, -dz), Math.min(1, dt * 8));
-          s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.12, Math.min(1, dt * 8));
-          moving = true;
+        if (dist > 1.4) {
+          moving = this._moveAiToward(s, navGoalX, navGoalZ, b.speed, dt);
+          s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, moving ? 0.14 : 0.45, Math.min(1, dt * 8));
+        } else if (nearIntactWire && !nearIntactWire.breached && Math.abs(s.position.z - 2.2) < 1.8) {
+          // Reached intact seawall barbed wire -> start planting explosive charge to blow it open!
+          b.wireTarget = nearIntactWire;
+          b.wireBreachTimer = 1.6;
+          if (this.callbacks.onCallout) {
+            this.callbacks.onCallout(
+              'ACHTUNG! U.S. Bunker Buster planting explosive on the seawall barbed wire — stop him!'
+            );
+          }
         } else {
           const dxF = aimPos.x - s.position.x;
           const dzF = aimPos.z - s.position.z;
@@ -1944,20 +2071,27 @@ export class DdayManager {
         continue;
       }
 
-      // Defender-mode Allied Beach Rushers charging up from Higgins crafts!
+      // Defender-mode Allied Beach Rushers charging up from Higgins crafts (MUST wait for & funnel through blown-open barbed wire gaps!)
       if (b.role === 'beach_rusher') {
-        const targetZ = -26.0;
-        const dx = b.laneX - s.position.x;
-        const dz = targetZ - s.position.z;
-        const dist = Math.hypot(dx, dz);
+        const targetZ = -25.2;
+        const distToGoal = Math.hypot(b.laneX - s.position.x, targetZ - s.position.z);
         let moving = false;
-        if (dist > 2.4) {
-          s.position.x += (dx / dist) * b.speed * dt;
-          s.position.z += (dz / dist) * b.speed * dt;
-          s.customFloorY = getDdayHeight(s.position.x, s.position.z);
-          s.facingYaw = lerpAngle(s.facingYaw, Math.atan2(-dx, -dz), Math.min(1, dt * 8));
-          s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.15, Math.min(1, dt * 8));
-          moving = true;
+        if (distToGoal > 2.2) {
+          moving = this._moveAiToward(s, b.laneX, targetZ, b.speed, dt);
+          if (!moving && s.position.z > 0.6 && this.breachedCount === 0) {
+            // Pinned behind concrete seawall waiting for a Bunker Buster to blow the barbed wire!
+            const dxP = player.position.x - s.position.x;
+            const dzP = player.position.z - s.position.z;
+            s.facingYaw = lerpAngle(s.facingYaw, Math.atan2(-dxP, -dzP), Math.min(1, dt * 8));
+            s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.68, Math.min(1, dt * 7));
+          } else {
+            s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, moving ? 0.15 : 0.55, Math.min(1, dt * 8));
+          }
+        } else {
+          const dxP = player.position.x - s.position.x;
+          const dzP = player.position.z - s.position.z;
+          s.facingYaw = lerpAngle(s.facingYaw, Math.atan2(-dxP, -dzP), Math.min(1, dt * 8));
+          s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.45, Math.min(1, dt * 7));
         }
         b.fireTimer -= dt;
         if (b.fireTimer <= 0 && player.alive) {
@@ -2169,9 +2303,9 @@ export class DdayManager {
       player.addSuppression(Math.max(0.25, (1 - distToPlayer / 18) * 0.9));
     }
 
-    // Friendly Bazooka rockets also blast open Seawall Concertina Wire & chain-detonate beach mines!
+    // Rockets also blast open Seawall Concertina Wire & chain-detonate beach mines!
+    this.checkGrenadeBreach(pos, 5.2);
     if (isFriendlyRocket) {
-      this.checkGrenadeBreach(pos, 5.2);
       for (const m of this.landmines) {
         if (m.armed && m.triggeredTimer < 0 && m.pos.distanceTo(pos) <= 5.5) {
           m.triggeredTimer = 0.1;
