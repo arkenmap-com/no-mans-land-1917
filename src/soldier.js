@@ -491,9 +491,16 @@ export class Soldier {
     handL.position.set(-0.01, -0.02, -0.42);
     this.weaponPivot.add(handL);
 
+    // Rifle visuals wrapper (hidden cleanly when soldier carries a Bunker Buster rocket launcher!)
+    this.rifleVisualGroup = new THREE.Group();
+    this.weaponPivot.add(this.rifleVisualGroup);
+    this.isBunkerBuster = false;
+    this.bunkerBusterGroup = null;
+    this.bunkerBusterBand = null;
+
     // Procedural fallback rifle container (automatically upgraded to real Poly Haven CC0 bolt-action rifle + Bayonet!)
     const procRifleGroup = new THREE.Group();
-    this.weaponPivot.add(procRifleGroup);
+    this.rifleVisualGroup.add(procRifleGroup);
 
     // High-Detail 3D WW1 Service Rifle (Contoured Walnut Stock + Receiver + Bolt + Bands + Sword Bayonet!)
     const butt = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.112, 0.25), woodMat);
@@ -590,7 +597,7 @@ export class Soldier {
     bayonetTip.position.set(0, 0.012, -1.285);
     bayonetGroup.add(bayonetTip);
 
-    this.weaponPivot.add(bayonetGroup);
+    this.rifleVisualGroup.add(bayonetGroup);
     this.bayonetMesh = bayonetGroup;
 
     // Upgrade soldier's world rifle seamlessly to real Poly Haven CC0 Bolt-Action Rifle + Quaternius CC0 Bayonet!
@@ -619,7 +626,7 @@ export class Soldier {
         rifleGltf.rotation.y = Math.PI / 2;
         rifleGltf.scale.setScalar(0.95);
         rifleGltf.position.set(0, 0.018, -0.36);
-        this.weaponPivot.add(rifleGltf);
+        this.rifleVisualGroup.add(rifleGltf);
         procRifleGroup.visible = false;
 
         // Swap fixed bayonet to Quaternius CC0 3D Bayonet if available
@@ -628,7 +635,7 @@ export class Soldier {
           bayoGltf.rotation.y = Math.PI / 2;
           bayoGltf.scale.setScalar(0.68);
           bayoGltf.position.set(0, 0.012, -0.96);
-          this.weaponPivot.add(bayoGltf);
+          this.rifleVisualGroup.add(bayoGltf);
           bayonetGroup.visible = false;
           this.bayonetMesh = bayoGltf;
         }
@@ -656,6 +663,81 @@ export class Soldier {
       this.allyMarker.position.set(0, 0.42, 0);
       this.headGroup.add(this.allyMarker);
     }
+  }
+
+  // Equip or unequip an unmistakable shoulder-fired WW2 M1A1 Bunker Buster rocket launcher & engineer markings!
+  setBunkerBuster(enabled) {
+    this.isBunkerBuster = Boolean(enabled);
+    if (this.rifleVisualGroup) {
+      this.rifleVisualGroup.visible = !this.isBunkerBuster;
+    }
+    if (this.isBunkerBuster && !this.bunkerBusterGroup) {
+      const tubeMat = new THREE.MeshStandardMaterial({ color: 0x454e37, roughness: 0.58, metalness: 0.42 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x232724, roughness: 0.52, metalness: 0.58 });
+      const hazardMat = new THREE.MeshStandardMaterial({
+        color: 0xe6a62c,
+        emissive: 0x6b4308,
+        emissiveIntensity: 0.35,
+        roughness: 0.48,
+      });
+      const warheadMat = new THREE.MeshStandardMaterial({
+        color: 0xc94225,
+        emissive: 0x7a1c0a,
+        emissiveIntensity: 0.45,
+        roughness: 0.45,
+      });
+
+      const bb = new THREE.Group();
+      bb.position.set(0.05, 0.14, -0.05);
+
+      // Long olive-drab steel rocket launch tube resting across right shoulder
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 1.38, 12), tubeMat);
+      tube.rotation.x = Math.PI / 2;
+      tube.position.set(0, 0, -0.14);
+      bb.add(tube);
+
+      // Rear flared exhaust venturi cone
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.088, 0.18, 12), darkMat);
+      bell.rotation.x = Math.PI / 2;
+      bell.position.set(0, 0, 0.62);
+      bb.add(bell);
+
+      // Front heat-shield funnel & yellow demolition stripe
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.056, 0.09, 12), darkMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(0, 0, -0.82);
+      bb.add(collar);
+
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.11, 12), hazardMat);
+      stripe.rotation.x = Math.PI / 2;
+      stripe.position.set(0, 0, -0.62);
+      bb.add(stripe);
+
+      // Loaded Bunker-Buster shaped-charge rocket warhead peeking out front!
+      const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.19, 10), warheadMat);
+      warhead.rotation.x = -Math.PI / 2;
+      warhead.position.set(0, 0, -0.94);
+      bb.add(warhead);
+
+      // Under-tube wooden grip & trigger guard
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.055), darkMat);
+      grip.position.set(0, -0.095, -0.22);
+      grip.rotation.x = 0.2;
+      bb.add(grip);
+
+      this.weaponPivot.add(bb);
+      this.bunkerBusterGroup = bb;
+
+      // High-visibility demolition engineer band on helmet so MG-42 gunners can spot Bunker Busters!
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.156, 0.017, 6, 16), hazardMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 0.045;
+      this.helmetGroup.add(band);
+      this.bunkerBusterBand = band;
+    }
+
+    if (this.bunkerBusterGroup) this.bunkerBusterGroup.visible = this.isBunkerBuster;
+    if (this.bunkerBusterBand) this.bunkerBusterBand.visible = this.isBunkerBuster;
   }
 
   dispose() {

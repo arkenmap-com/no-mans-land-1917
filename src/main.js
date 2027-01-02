@@ -706,6 +706,10 @@ function startMatch() {
     player.resetForDday(ddayManager.spawnPos, isDefender ? Math.PI : 0);
     weapons.resetForRound(game.classId);
     weapons.state.grenades = 3;
+    if (isDefender) {
+      // Extra 100-round MG-42 belts stocked in Bunker WN-62 to repel all 50 American attackers!
+      weapons.state.reserve.hmg = 900;
+    }
     game.phase = 'countdown';
     game.phaseTimer = isDefender ? 2.0 : 1.6;
     game.whistleCooldown = 0;
@@ -715,7 +719,7 @@ function startMatch() {
       'JUNE 6, 1944 • NORMANDY',
       isDefender ? 'DEFEND ATLANTIC WALL' : 'OMAHA BEACH LANDING',
       isDefender
-        ? 'Hold Concrete Bunkers WN-62 against Allied landing forces hitting the beach!'
+        ? 'Man the Bunker MG-42 [E] and repel 50 American attackers — watch out for BUNKER BUSTERS!'
         : 'Brace for ramp drop! Sprint past Czech Hedgehogs, blow seawall wire [E], and clear Bunkers WN-62!',
       'neutral'
     );
@@ -1793,7 +1797,7 @@ function selectScenario(mode) {
       briefHead.textContent = 'JUNE 6, 1944 • OMAHA BEACH (DOG GREEN)';
       briefCopy.innerHTML =
         game.factionId === 'german'
-          ? 'Hold Concrete Bunker <b>WN-62 East</b> overlooking Omaha Beach as Allied landing craft drop their steel ramps into the surf. Engage assault troops weaving between Czech Hedgehogs and hold the Normandy bluffs!'
+          ? 'Man the usable <b>Bunker MG-42 [E]</b> inside Concrete Bunker <b>WN-62 East</b> and repel an invasion of <b>50 American attackers</b> pouring off Higgins crafts! Watch for shoulder-fired <b>U.S. Bunker Busters</b> that can blast your concrete bunker wide open!'
           : 'Drop off a <b>Higgins LCVP landing craft</b> into the Normandy surf alongside 3 Allied squadmates. Dash between <b>steel Czech Hedgehogs</b> and craters under ripping <b>bunker MG-42 fire</b>, blow the concrete seawall wire with a <b>Bangalore Torpedo (E)</b>, and storm both walk-in <b>Atlantic Wall Concrete Bunkers</b>!';
     } else {
       briefHead.textContent = 'SECTOR 4B • 2v2 TRENCH WARFARE';
@@ -2084,6 +2088,9 @@ function animate(now) {
     }
 
     const moveFactor = player.update(dt, weapons, null, elapsed, null, null, ddayManager);
+    if (weapons.state.current === 'hmg' && !player.mountedMg) {
+      weapons.switchWeapon(weapons.state.primaryId);
+    }
     weapons.update(dt, moveFactor, player.alive, player.proneAmount, null, player.mountedMg);
     ddayManager.update(dt, elapsed, player, isLive);
     effects.update(dt);

@@ -131,6 +131,9 @@ export class DdayManager {
     this.bunkerMgs = [];
     this.mgNests = [];
     this.mgSleeveMaterials = [];
+    this.bunkerStructs = [];
+    this.rockets = [];
+    this.bunkerBusterWarned = false;
     this.waterMesh = null;
     this.surfFoamMesh = null;
     this.flagBanner = null;
@@ -783,12 +786,30 @@ export class DdayManager {
       this._registerSolid(frontBrow, 'metal');
       bg.add(frontBrow);
 
+      const frontPiers = [];
       for (const px of [-b.halfW + 0.7, b.halfW - 0.7]) {
         const pier = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.02, 0.62), concreteMat);
         pier.position.set(px, 1.56, b.halfD - 0.31);
         this._registerSolid(pier, 'metal');
         bg.add(pier);
+        frontPiers.push(pier);
       }
+
+      // Jagged blown-out concrete rubble & scorch group (shown when Bunker Busters shatter this bunker!)
+      const rubbleGroup = new THREE.Group();
+      rubbleGroup.visible = false;
+      for (let r = 0; r < 11; r++) {
+        const rx = -2.8 + r * 0.56 + (rand() - 0.5) * 0.22;
+        const chunk = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.28 + rand() * 0.26, 0),
+          r % 2 === 0 ? darkConcreteMat : concreteMat
+        );
+        chunk.scale.set(1.2, 0.68, 1.0);
+        chunk.position.set(rx, 0.22 + rand() * 0.18, b.halfD - 0.25 + (rand() - 0.5) * 0.85);
+        chunk.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+        rubbleGroup.add(chunk);
+      }
+      bg.add(rubbleGroup);
 
       // Rear wall (-Z = -b.halfD) with a TRUE WALK-IN STEEL BLAST DOORWAY (2.4m wide!)
       for (const side of [-1, 1]) {
@@ -998,10 +1019,11 @@ export class DdayManager {
       steamAnchor.position.set(0, 0.075, -0.44);
       gunBody.add(steamAnchor);
 
-      this.mgNests.push({
+      const nestObj = {
         id: `dday_mg_${b.id}`,
         x: b.cx,
         forPlayer: true,
+        destroyed: false,
         isMg42: true,
         displayName: 'MG-42 7.92mm (Bunker)',
         label: `${b.name.toUpperCase()} MG-42`,
@@ -1024,6 +1046,23 @@ export class DdayManager {
         muzzleAnchor,
         ejectAnchor,
         steamAnchor,
+      };
+      this.mgNests.push(nestObj);
+
+      this.bunkerStructs.push({
+        id: b.id,
+        name: b.name,
+        bunker: b,
+        hp: 100,
+        maxHp: 100,
+        breached: false,
+        frontApron,
+        frontBrow,
+        frontPiers,
+        mountBase,
+        rubbleGroup,
+        nest: nestObj,
+        targetWorld: new THREE.Vector3(b.cx, b.floorY + 1.5, b.cz + b.halfD),
       });
 
       this.bunkerMgs.push({
@@ -1130,15 +1169,32 @@ export class DdayManager {
       }
     }
 
-    // Reset usable bunker MG-42 turrets & match gunner sleeve fabric to player's faction!
+    // Reset usable bunker MG-42 turrets, destructible concrete bunker walls & sleeves!
+    this.bunkerBusterWarned = false;
     for (const mat of this.mgSleeveMaterials) {
       mat.color.setHex(faction ? faction.sleeveColor : 0x5c645b);
     }
     for (const nest of this.mgNests) {
+      nest.destroyed = false;
+      nest.turretGroup.visible = true;
       nest.handsGroup.visible = false;
       nest.turretGroup.rotation.set(nest.defaultPitch, nest.baseYaw, 0, 'YXZ');
       nest.gunBody.position.set(0, 0, 0);
       nest.jacketMat.emissiveIntensity = 0;
+    }
+    for (const bs of this.bunkerStructs) {
+      bs.hp = bs.maxHp;
+      bs.breached = false;
+      bs.frontApron.visible = true;
+      bs.frontBrow.visible = true;
+      bs.mountBase.visible = true;
+      bs.rubbleGroup.visible = false;
+      if (!this.solidColliders.includes(bs.frontApron)) this.solidColliders.push(bs.frontApron);
+      if (!this.solidColliders.includes(bs.frontBrow)) this.solidColliders.push(bs.frontBrow);
+      for (const pier of bs.frontPiers) {
+        pier.visible = true;
+        if (!this.solidColliders.includes(pier)) this.solidColliders.push(pier);
+      }
     }
 
     // Reset command flagpole color
@@ -1161,6 +1217,10 @@ export class DdayManager {
   stop() {
     this.active = false;
     this.root.visible = false;
+    for (const r of this.rockets) {
+      this.root.remove(r.mesh);
+    }
+    this.rockets = [];
     for (const s of [...this.allies, ...this.enemies]) {
       s.dispose();
     }
@@ -1269,40 +1329,78 @@ export class DdayManager {
   }
 
   _spawnAlliedWaveAttackers() {
-    this.totalEnemies = 12;
+    this.totalEnemies = 50; // Full 50-soldier American Omaha Beach invasion!
     this.defenderSpawned = 0;
-    // Immediately spawn 6 Allied GIs rushing off the 3 Higgins landing crafts!
-    for (let i = 0; i < 6; i++) {
+    this.defenderWaveTimer = 1.4;
+    // Initial massive opening wave: 10 U.S. attackers storming off all 3 Higgins crafts (including Bunker Busters!)
+    for (let i = 0; i < 10; i++) {
       this._spawnSingleBeachAttacker();
     }
   }
 
-  _spawnSingleBeachAttacker() {
+  _spawnSingleBeachAttacker(reuseSoldier = null) {
     if (this.defenderSpawned >= this.totalEnemies) return;
     const idx = this.defenderSpawned++;
+    const isBunkerBuster = idx % 5 === 3; // 10 Bunker Busters out of 50 attackers (#4, #9, #14, ... #49)!
     const boatX = this.boats[idx % this.boats.length].cx;
-    const sx = boatX + (Math.random() - 0.5) * 2.2;
-    const sz = 36.2 + Math.random() * 2.5;
+    const sx = boatX + (Math.random() - 0.5) * 2.6;
+    const sz = 35.8 + Math.random() * 2.8;
     const fy = getDdayHeight(sx, sz);
-    const s = new Soldier(
-      this.scene,
-      { id: `dd_us_atk_${idx}`, name: `Allied GI #${idx + 1}`, shortName: `U.S. GI #${idx + 1}`, team: 'allies', isFriendly: false, helmet: 'brodie' },
-      this.textures
-    );
-    s.maxHp = 75;
+
+    let s = reuseSoldier;
+    if (!s) {
+      s = new Soldier(
+        this.scene,
+        {
+          id: `dd_us_atk_${idx}`,
+          name: isBunkerBuster ? `U.S. Bunker Buster #${idx + 1}` : `U.S. GI #${idx + 1}`,
+          shortName: isBunkerBuster ? 'U.S. Bunker Buster' : `U.S. GI #${idx + 1}`,
+          team: 'allies',
+          isFriendly: false,
+          helmet: 'brodie',
+        },
+        this.textures
+      );
+      this.enemies.push(s);
+    } else {
+      s.name = isBunkerBuster ? `U.S. Bunker Buster #${idx + 1}` : `U.S. GI #${idx + 1}`;
+      s.shortName = isBunkerBuster ? 'U.S. Bunker Buster' : `U.S. GI #${idx + 1}`;
+    }
+
+    s.maxHp = isBunkerBuster ? 115 : 70;
     s.reset(sx, sz);
+    s.setBunkerBuster(isBunkerBuster);
     s.customFloorY = fy;
     s.position.set(sx, fy, sz);
     s.facingYaw = 0;
     s.isCharging = true;
     s.updatePose(0.016, 0, false);
-    this.enemies.push(s);
+
+    // Choose target lane (Bunker Busters angle toward WN-62 East/West to get clean firing shots!)
+    const targetBunker = isBunkerBuster
+      ? (Math.random() < 0.65 ? 'wn62_east' : 'wn62_west')
+      : null;
+    const laneX = isBunkerBuster
+      ? (targetBunker === 'wn62_east' ? 11.5 : -11.5) + (Math.random() - 0.5) * 5.5
+      : DDAY_GAPS_X[idx % DDAY_GAPS_X.length] + (Math.random() - 0.5) * 3.2;
+
     this.brains.set(s.id, {
-      role: 'beach_rusher',
-      laneX: DDAY_GAPS_X[idx % DDAY_GAPS_X.length] + (Math.random() - 0.5) * 2.0,
-      speed: 3.6 + Math.random() * 0.9,
-      fireTimer: 1.8 + Math.random() * 1.4,
+      role: isBunkerBuster ? 'bunker_buster' : 'beach_rusher',
+      laneX,
+      targetBunkerId: targetBunker,
+      stopZ: isBunkerBuster ? 14.5 - Math.random() * 20.0 : -26.0,
+      speed: isBunkerBuster ? 2.85 + Math.random() * 0.45 : 3.55 + Math.random() * 0.95,
+      fireTimer: isBunkerBuster ? 3.2 + Math.random() * 2.2 : 1.7 + Math.random() * 1.4,
+      aimingTimer: 0,
+      deadTimer: 0,
     });
+
+    if (isBunkerBuster && !this.bunkerBusterWarned && this.callbacks.onCallout) {
+      this.bunkerBusterWarned = true;
+      this.callbacks.onCallout(
+        'ACHTUNG! American BUNKER BUSTERS on Omaha Beach! Prioritize rocket troops before they breach WN-62!'
+      );
+    }
   }
 
   getLiveEnemies() {
@@ -1318,7 +1416,7 @@ export class DdayManager {
     let best = null;
     let bestD = maxDist;
     for (const nest of this.mgNests) {
-      if (!nest.forPlayer) continue;
+      if (!nest.forPlayer || nest.destroyed) continue;
       if (Math.abs(playerPos.y - nest.standPos.y) > 1.35) continue;
       const d = Math.hypot(playerPos.x - nest.standPos.x, playerPos.z - nest.standPos.z);
       if (d < bestD) {
@@ -1409,9 +1507,17 @@ export class DdayManager {
     const aliveAllies = this.allies.filter((a) => a.alive).length;
 
     if (this.role === 'defender') {
+      const eastBs = this.bunkerStructs.find((bs) => bs.id === 'wn62_east');
+      const westBs = this.bunkerStructs.find((bs) => bs.id === 'wn62_west');
+      const eTxt = eastBs ? (eastBs.breached ? 'BREACHED' : `${Math.ceil(eastBs.hp)}%`) : '100%';
+      const wTxt = westBs ? (westBs.breached ? 'BREACHED' : `${Math.ceil(westBs.hp)}%`) : '100%';
+      const activeBB = this.enemies.filter((e) => e.alive && e.isBunkerBuster).length;
       return {
-        stageTitle: 'HOLD THE ATLANTIC WALL',
-        hint: 'Defend Bunkers WN-62 against Allied landing forces',
+        stageTitle:
+          activeBB > 0
+            ? `⚠ ${activeBB} BUNKER BUSTER${activeBB > 1 ? 'S' : ''} • WN-62 E:${eTxt} W:${wTxt}`
+            : `HOLD WN-62 • EAST ${eTxt} • WEST ${wTxt}`,
+        hint: 'Repel all 50 American attackers — shoot Bunker Busters before they blow WN-62!',
         hostilesLeft: aliveEnemies,
         squadAlive: aliveAllies + 1,
         squadTotal: this.allies.length + 1,
@@ -1630,18 +1736,30 @@ export class DdayManager {
 
     if (!isLiveCombat) return;
 
-    // 5. Defender mode reinforcement spawns from Higgins boats
+    // 5. Defender mode: Continuous 50-soldier Allied invasion pouring off Higgins crafts (recycles defeated pool slots for silky FPS!)
     if (this.role === 'defender' && this.defenderSpawned < this.totalEnemies) {
       this.defenderWaveTimer -= dt;
-      if (this.defenderWaveTimer <= 0 && this.getLiveEnemies().length < 6) {
-        this._spawnSingleBeachAttacker();
-        this.defenderWaveTimer = 3.2;
+      const liveNow = this.getLiveEnemies().length;
+      if (this.defenderWaveTimer <= 0 && liveNow < 12) {
+        let slot = null;
+        if (this.enemies.length >= 12) {
+          slot = this.enemies.find((e) => {
+            if (e.alive) return false;
+            const br = this.brains.get(e.id);
+            return br && br.deadTimer >= 2.6;
+          });
+        }
+        if (this.enemies.length < 12 || slot) {
+          this._spawnSingleBeachAttacker(slot);
+          this.defenderWaveTimer = liveNow < 7 ? 0.75 : 1.35 + Math.random() * 0.55;
+        }
       }
     }
 
-    // 6. Update ALL Allied & Enemy D-Day AI Soldiers!
+    // 6. Update ALL Allied & Enemy D-Day AI Soldiers + Live Bunker-Buster Rockets!
     this._updateAllies(dt, player);
     this._updateEnemies(dt, player);
+    this._updateRockets(dt, player);
 
     // 7. Check Victory (All hostiles eliminated!)
     const remEnemies =
@@ -1735,12 +1853,83 @@ export class DdayManager {
     const liveAllies = this.allies.filter((a) => a.alive);
 
     for (const s of this.enemies) {
+      const b = this.brains.get(s.id);
       if (!s.alive) {
+        if (b) b.deadTimer = (b.deadTimer || 0) + dt;
         s.updatePose(dt, 0, false);
         continue;
       }
-      const b = this.brains.get(s.id);
       if (!b) continue;
+
+      // Defender-mode American BUNKER BUSTER Rocket Engineers!
+      if (b.role === 'bunker_buster') {
+        // Pick an intact bunker to target (prefer whichever intact bunker the player is closest to!)
+        let targetBs = this.bunkerStructs.find((bs) => bs.id === b.targetBunkerId && !bs.breached);
+        if (!targetBs) {
+          const intact = this.bunkerStructs.filter((bs) => !bs.breached);
+          if (intact.length > 0) {
+            intact.sort((a, c) => a.targetWorld.distanceTo(player.position) - c.targetWorld.distanceTo(player.position));
+            targetBs = intact[0];
+          }
+        }
+        const aimPos = targetBs ? targetBs.targetWorld : player.getTargetPoints().chest;
+
+        // Breach any intact seawall wire gap along their advance path
+        for (const wb of this.wireBarriers) {
+          if (!wb.breached && Math.abs(s.position.z - wb.pos.z) < 2.4 && Math.abs(s.position.x - wb.x) < 2.8) {
+            this.breachWire(wb, false);
+          }
+        }
+
+        // If telegraphing a Bunker-Buster shot, kneel & glow bright orange before launch!
+        if (b.aimingTimer > 0) {
+          b.aimingTimer -= dt;
+          const dxA = aimPos.x - s.position.x;
+          const dzA = aimPos.z - s.position.z;
+          s.facingYaw = lerpAngle(s.facingYaw, Math.atan2(-dxA, -dzA), Math.min(1, dt * 10));
+          s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.55, Math.min(1, dt * 9));
+          s.setGlintIntensity(0.92);
+          if (b.aimingTimer <= 0) {
+            s.setGlintIntensity(0);
+            this._launchBunkerBusterRocket(s, aimPos, targetBs, player);
+            b.fireTimer = 5.4 + Math.random() * 2.2;
+            b.stopZ = Math.max(-16.0, s.position.z - 6.5);
+          }
+          s.updatePose(dt, 0, false);
+          continue;
+        }
+
+        s.setGlintIntensity(0);
+        const dx = b.laneX - s.position.x;
+        const dz = b.stopZ - s.position.z;
+        const dist = Math.hypot(dx, dz);
+        let moving = false;
+        if (dist > 1.8) {
+          s.position.x += (dx / dist) * b.speed * dt;
+          s.position.z += (dz / dist) * b.speed * dt;
+          s.customFloorY = getDdayHeight(s.position.x, s.position.z);
+          s.facingYaw = lerpAngle(s.facingYaw, Math.atan2(-dx, -dz), Math.min(1, dt * 8));
+          s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.12, Math.min(1, dt * 8));
+          moving = true;
+        } else {
+          const dxF = aimPos.x - s.position.x;
+          const dzF = aimPos.z - s.position.z;
+          s.facingYaw = lerpAngle(s.facingYaw, Math.atan2(-dxF, -dzF), Math.min(1, dt * 8));
+          s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.35, Math.min(1, dt * 7));
+        }
+
+        b.fireTimer -= dt;
+        if (b.fireTimer <= 0 && s.position.z < 24.5 && player.alive) {
+          b.aimingTimer = 1.15; // Clear 1.15s visual telegraph so MG-42 gunners can snipe him!
+          if (this.callbacks.onCallout && Math.random() < 0.55) {
+            this.callbacks.onCallout(
+              `INCOMING! U.S. Bunker Buster aiming rocket at ${targetBs ? targetBs.name : 'your position'}!`
+            );
+          }
+        }
+        s.updatePose(dt, moving ? b.speed : 0, moving);
+        continue;
+      }
 
       // Defender-mode Allied Beach Rushers charging up from Higgins crafts!
       if (b.role === 'beach_rusher') {
@@ -1760,7 +1949,7 @@ export class DdayManager {
         b.fireTimer -= dt;
         if (b.fireTimer <= 0 && player.alive) {
           this._fireSoldierShot(s, player.getTargetPoints().chest, player, liveAllies, false);
-          b.fireTimer = 1.5 + Math.random() * 1.3;
+          b.fireTimer = 1.85 + Math.random() * 1.4;
         }
         s.updatePose(dt, moving ? b.speed : 0, moving);
         continue;
@@ -1822,6 +2011,185 @@ export class DdayManager {
       }
 
       s.updatePose(dt, 0, false);
+    }
+  }
+
+  _launchBunkerBusterRocket(shooter, targetPos, targetBunkerStruct, player) {
+    const start = shooter.getMuzzleWorldPos().clone().add(new THREE.Vector3(0, 0.14, 0));
+    const aim = targetPos.clone();
+    aim.x += (Math.random() - 0.5) * 1.4;
+    aim.y += (Math.random() - 0.5) * 0.55;
+    const dir = new THREE.Vector3().subVectors(aim, start).normalize();
+
+    shooter.triggerRecoil();
+    this.effects.spawnMuzzleFlash(start, 1.55);
+    this.effects.spawnSmokePuff(start.clone().addScaledVector(dir, -0.45), 0.75, 0xd4d0c8, 0.9);
+    const distToPlayer = player ? start.distanceTo(player.getEyePosition()) : 25;
+    this.sound.playRocketLaunch(Math.max(0.28, 1 - distToPlayer / 75));
+
+    // Visible 3D Bunker-Buster Rocket warhead + glowing fiery propellant plume
+    const rGroup = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.042, 0.042, 0.36, 8),
+      new THREE.MeshStandardMaterial({ color: 0x454c38, roughness: 0.5, metalness: 0.4 })
+    );
+    body.rotation.x = Math.PI / 2;
+    rGroup.add(body);
+
+    const tip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.045, 0.14, 8),
+      new THREE.MeshBasicMaterial({ color: 0xe64d24 })
+    );
+    tip.rotation.x = Math.PI / 2;
+    tip.position.z = 0.24;
+    rGroup.add(tip);
+
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.32, 7),
+      new THREE.MeshBasicMaterial({ color: 0xffb845 })
+    );
+    flame.rotation.x = -Math.PI / 2;
+    flame.position.z = -0.3;
+    rGroup.add(flame);
+
+    rGroup.position.copy(start);
+    rGroup.lookAt(aim);
+    this.root.add(rGroup);
+
+    this.rockets.push({
+      mesh: rGroup,
+      pos: start,
+      vel: dir.multiplyScalar(25.0),
+      shooter,
+      targetBunker: targetBunkerStruct,
+      life: 3.8,
+      smokeTimer: 0,
+    });
+  }
+
+  _updateRockets(dt, player) {
+    for (let i = this.rockets.length - 1; i >= 0; i--) {
+      const r = this.rockets[i];
+      r.life -= dt;
+      const step = r.vel.clone().multiplyScalar(dt);
+      const stepLen = step.length();
+      const dir = step.clone().normalize();
+
+      this.raycaster.set(r.pos, dir);
+      this.raycaster.far = stepLen + 0.35;
+      const hits = this.raycaster.intersectObjects(this.solidColliders, false);
+      let impactPos = null;
+
+      if (hits.length > 0) {
+        impactPos = hits[0].point.clone();
+      } else {
+        r.pos.add(step);
+        r.mesh.position.copy(r.pos);
+        const groundY = getDdayHeight(r.pos.x, r.pos.z);
+        if (r.pos.y <= groundY + 0.15) {
+          impactPos = r.pos.clone();
+        } else if (player && player.alive && r.pos.distanceTo(player.getEyePosition()) < 1.15) {
+          impactPos = r.pos.clone();
+        }
+      }
+
+      // Billowing rocket contrail smoke
+      r.smokeTimer -= dt;
+      if (r.smokeTimer <= 0 && !impactPos) {
+        r.smokeTimer = 0.045;
+        this.effects.spawnSmokePuff(r.pos.clone(), 0.42, 0xd9d6ce, 0.72);
+      }
+
+      if (impactPos || r.life <= 0) {
+        const boomPos = impactPos || r.pos.clone();
+        this.root.remove(r.mesh);
+        this.rockets.splice(i, 1);
+        this._detonateBunkerBuster(boomPos, r.shooter, player);
+      }
+    }
+  }
+
+  _detonateBunkerBuster(pos, shooter, player) {
+    this.effects.spawnExplosionVisual(pos);
+    this.effects.spawnDestructionBurst(pos, 'metal');
+    const distToPlayer = player ? pos.distanceTo(player.getEyePosition()) : 20;
+    this.sound.playExplosion(Math.max(0.38, 1 - distToPlayer / 55));
+
+    if (player && distToPlayer < 22) {
+      player.addExplosionShake(Math.max(0.35, (1 - distToPlayer / 22) * 1.35));
+      player.addSuppression(Math.max(0.25, (1 - distToPlayer / 18) * 0.9));
+    }
+
+    // Check if the Bunker-Buster warhead slammed into either Atlantic Wall Concrete Bunker!
+    for (const bs of this.bunkerStructs) {
+      if (bs.breached) continue;
+      if (pos.distanceTo(bs.targetWorld) < 5.6) {
+        bs.hp = Math.max(0, bs.hp - 34); // 3 direct Bunker Buster hits blow the bunker open!
+        if (bs.hp <= 0) {
+          bs.breached = true;
+          bs.frontApron.visible = false;
+          bs.frontBrow.visible = false;
+          bs.mountBase.visible = false;
+          bs.rubbleGroup.visible = true;
+          this._unregisterSolid(bs.frontApron);
+          this._unregisterSolid(bs.frontBrow);
+          for (const pier of bs.frontPiers) {
+            pier.visible = false;
+            this._unregisterSolid(pier);
+          }
+          if (bs.nest) {
+            bs.nest.destroyed = true;
+            bs.nest.turretGroup.visible = false;
+            bs.nest.handsGroup.visible = false;
+            if (player && player.mountedMg === bs.nest) {
+              player.dismountMg(false);
+            }
+          }
+          if (this.callbacks.onCallout) {
+            this.callbacks.onCallout(
+              `${bs.name.toUpperCase()} SHATTERED BY BUNKER BUSTER! Front concrete & MG-42 destroyed!`
+            );
+          }
+        } else if (this.callbacks.onCallout) {
+          this.callbacks.onCallout(
+            `${bs.name.toUpperCase()} ROCKED BY BUNKER BUSTER! Concrete integrity: ${Math.ceil(bs.hp)}%`
+          );
+        }
+        break;
+      }
+    }
+
+    // Heavy concussive splash damage through the firing slit (crouching behind concrete reduces blast by 60%!)
+    const blastRadius = 6.2;
+    if (player && player.alive) {
+      const pDist = pos.distanceTo(player.getEyePosition());
+      if (pDist < blastRadius) {
+        const falloff = 1 - pDist / blastRadius;
+        const coverMult = player.crouchAmount > 0.5 || player.proneAmount > 0.5 ? 0.4 : 1.0;
+        const dmg = Math.round(44 * Math.pow(falloff, 0.8) * coverMult);
+        if (dmg > 4) {
+          const killed = player.takeDamage(dmg);
+          this.sound.playPlayerHurt();
+          if (killed && this.callbacks.onPlayerKilled) {
+            this.callbacks.onPlayerKilled(shooter, 'BUNKER BUSTER');
+          }
+        }
+      }
+    }
+
+    // Splash damage to nearby AI defenders
+    for (const a of this.allies) {
+      if (!a.alive) continue;
+      const d = pos.distanceTo(a.getChestWorldPos());
+      if (d < blastRadius) {
+        const dmg = Math.round(48 * (1 - d / blastRadius));
+        if (dmg > 5) {
+          const res = a.takeDamage(dmg, 'body', this.effects);
+          if (res.killed && this.callbacks.onAIKill) {
+            this.callbacks.onAIKill(shooter, a, false, 'BUNKER BUSTER');
+          }
+        }
+      }
     }
   }
 

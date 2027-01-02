@@ -1009,4 +1009,44 @@ export class SoundEngine {
     punch.start(now);
     punch.stop(now + 0.06);
   }
+
+  // Shoulder-fired Bunker Buster / M1A1 Bazooka ignition thump & rocket propellant whoosh!
+  playRocketLaunch(gainScale = 0.85) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const v = Math.max(0.18, Math.min(1, gainScale));
+
+    // Ignition thump
+    const thump = ctx.createOscillator();
+    thump.type = 'sawtooth';
+    thump.frequency.setValueAtTime(145, now);
+    thump.frequency.exponentialRampToValueAtTime(38, now + 0.22);
+    const tg = ctx.createGain();
+    tg.gain.setValueAtTime(0.58 * v, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    thump.connect(tg);
+    tg.connect(this.masterGain);
+    thump.start(now);
+    thump.stop(now + 0.26);
+
+    // Sweeping rocket exhaust whoosh
+    const whoosh = ctx.createBufferSource();
+    whoosh.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(520, now);
+    bp.frequency.exponentialRampToValueAtTime(1950, now + 0.28);
+    bp.frequency.exponentialRampToValueAtTime(680, now + 0.72);
+    bp.Q.value = 1.4;
+    const wg = ctx.createGain();
+    wg.gain.setValueAtTime(0.01, now);
+    wg.gain.linearRampToValueAtTime(0.46 * v, now + 0.08);
+    wg.gain.exponentialRampToValueAtTime(0.001, now + 0.76);
+    whoosh.connect(bp);
+    bp.connect(wg);
+    wg.connect(this.masterGain);
+    whoosh.start(now);
+    whoosh.stop(now + 0.78);
+  }
 }
