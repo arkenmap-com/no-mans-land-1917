@@ -1231,9 +1231,9 @@ export class DdayManager {
 
   _spawnAlliedLandingSquad() {
     const specs = [
-      { id: 'dday_ally_1', name: 'Sgt. Miller', shortName: 'Sgt. Miller', x: -0.95, z: 41.2, laneX: -4.2 },
-      { id: 'dday_ally_2', name: 'Cpl. Davies', shortName: 'Cpl. Davies', x: -17.4, z: 41.5, laneX: -14.0 },
-      { id: 'dday_ally_3', name: 'Pvt. Kowalski', shortName: 'Pvt. Kowalski', x: 17.4, z: 41.2, laneX: 14.0 },
+      { id: 'dday_ally_1', name: 'Sgt. Miller', shortName: 'Sgt. Miller', x: -0.95, z: 41.2, laneX: -4.2, hasBazooka: false },
+      { id: 'dday_ally_2', name: 'Cpl. Davies', shortName: 'Cpl. Davies', x: -17.4, z: 41.5, laneX: -14.0, hasBazooka: false },
+      { id: 'dday_ally_3', name: 'Pvt. Kowalski (Bazooka)', shortName: 'Pvt. Kowalski', x: 17.4, z: 41.2, laneX: 14.0, hasBazooka: true },
     ];
     for (const sp of specs) {
       const s = new Soldier(
@@ -1243,6 +1243,7 @@ export class DdayManager {
       );
       s.maxHp = 160;
       s.reset(sp.x, sp.z);
+      if (sp.hasBazooka) s.setBunkerBuster(true);
       s.customFloorY = 0.22;
       s.position.set(sp.x, 0.22, sp.z);
       s.facingYaw = 0;
@@ -1250,9 +1251,10 @@ export class DdayManager {
       this.allies.push(s);
       this.brains.set(s.id, {
         role: 'ally_assault',
+        hasBazooka: sp.hasBazooka,
         laneX: sp.laneX,
         targetZ: 22.0,
-        fireTimer: 1.4 + Math.random(),
+        fireTimer: sp.hasBazooka ? 4.8 : 1.4 + Math.random(),
         pauseTimer: 0,
         stage: 0, // 0=boat, 1=beach cover, 2=seawall, 3=bluff assault
       });
@@ -1840,9 +1842,20 @@ export class DdayManager {
 
       b.fireTimer -= dt;
       if (b.fireTimer <= 0 && liveEnemies.length > 0) {
-        const tgt = liveEnemies[Math.floor(Math.random() * liveEnemies.length)];
-        this._fireSoldierShot(s, tgt.getChestWorldPos(), null, liveEnemies, false);
-        b.fireTimer = 1.45 + Math.random() * 1.4;
+        if (b.hasBazooka) {
+          // Allied Bazooka specialist fires real M6A1 HEAT rockets up at Bunkers WN-62!
+          const intactBunkers = this.bunkerStructs.filter((bs) => !bs.breached);
+          const tgtPos =
+            intactBunkers.length > 0
+              ? intactBunkers[Math.floor(Math.random() * intactBunkers.length)].targetWorld
+              : liveEnemies[Math.floor(Math.random() * liveEnemies.length)].getChestWorldPos();
+          this._launchBunkerBusterRocket(s, tgtPos, null, player, true);
+          b.fireTimer = 6.5 + Math.random() * 2.5;
+        } else {
+          const tgt = liveEnemies[Math.floor(Math.random() * liveEnemies.length)];
+          this._fireSoldierShot(s, tgt.getChestWorldPos(), null, liveEnemies, false);
+          b.fireTimer = 1.45 + Math.random() * 1.4;
+        }
       }
 
       s.updatePose(dt, moving ? 3.6 : 0, moving);
@@ -2014,20 +2027,30 @@ export class DdayManager {
     }
   }
 
-  _launchBunkerBusterRocket(shooter, targetPos, targetBunkerStruct, player) {
-    const start = shooter.getMuzzleWorldPos().clone().add(new THREE.Vector3(0, 0.14, 0));
-    const aim = targetPos.clone();
-    aim.x += (Math.random() - 0.5) * 1.4;
-    aim.y += (Math.random() - 0.5) * 0.55;
-    const dir = new THREE.Vector3().subVectors(aim, start).normalize();
+  // Fire a player-aimed WW2 M1A1 Bazooka rocket across Omaha Beach!
+  launchPlayerRocket(origin, dir) {
+    if (!this.active) return;
+    const start = origin.clone();
+    const aim = start.clone().addScaledVector(dir, 30);
 
-    shooter.triggerRecoil();
-    this.effects.spawnMuzzleFlash(start, 1.55);
-    this.effects.spawnSmokePuff(start.clone().addScaledVector(dir, -0.45), 0.75, 0xd4d0c8, 0.9);
-    const distToPlayer = player ? start.distanceTo(player.getEyePosition()) : 25;
-    this.sound.playRocketLaunch(Math.max(0.28, 1 - distToPlayer / 75));
+    const rGroup = this._createRocketMesh();
+    rGroup.position.copy(start);
+    rGroup.lookAt(aim);
+    this.root.add(rGroup);
 
-    // Visible 3D Bunker-Buster Rocket warhead + glowing fiery propellant plume
+    this.rockets.push({
+      mesh: rGroup,
+      pos: start,
+      vel: dir.clone().normalize().multiplyScalar(34.0),
+      shooter: 'player',
+      isFriendlyRocket: true,
+      targetBunker: null,
+      life: 3.6,
+      smokeTimer: 0,
+    });
+  }
+
+  _createRocketMesh() {
     const rGroup = new THREE.Group();
     const body = new THREE.Mesh(
       new THREE.CylinderGeometry(0.042, 0.042, 0.36, 8),
@@ -2051,7 +2074,23 @@ export class DdayManager {
     flame.rotation.x = -Math.PI / 2;
     flame.position.z = -0.3;
     rGroup.add(flame);
+    return rGroup;
+  }
 
+  _launchBunkerBusterRocket(shooter, targetPos, targetBunkerStruct, player, isFriendlyRocket = false) {
+    const start = shooter.getMuzzleWorldPos().clone().add(new THREE.Vector3(0, 0.14, 0));
+    const aim = targetPos.clone();
+    aim.x += (Math.random() - 0.5) * 1.4;
+    aim.y += (Math.random() - 0.5) * 0.55;
+    const dir = new THREE.Vector3().subVectors(aim, start).normalize();
+
+    shooter.triggerRecoil();
+    this.effects.spawnMuzzleFlash(start, 1.55);
+    this.effects.spawnSmokePuff(start.clone().addScaledVector(dir, -0.45), 0.75, 0xd4d0c8, 0.9);
+    const distToPlayer = player ? start.distanceTo(player.getEyePosition()) : 25;
+    this.sound.playRocketLaunch(Math.max(0.28, 1 - distToPlayer / 75));
+
+    const rGroup = this._createRocketMesh();
     rGroup.position.copy(start);
     rGroup.lookAt(aim);
     this.root.add(rGroup);
@@ -2059,8 +2098,9 @@ export class DdayManager {
     this.rockets.push({
       mesh: rGroup,
       pos: start,
-      vel: dir.multiplyScalar(25.0),
+      vel: dir.multiplyScalar(isFriendlyRocket ? 28.0 : 25.0),
       shooter,
+      isFriendlyRocket,
       targetBunker: targetBunkerStruct,
       life: 3.8,
       smokeTimer: 0,
@@ -2068,6 +2108,7 @@ export class DdayManager {
   }
 
   _updateRockets(dt, player) {
+    const liveEnemies = this.getLiveEnemies();
     for (let i = this.rockets.length - 1; i >= 0; i--) {
       const r = this.rockets[i];
       r.life -= dt;
@@ -2088,15 +2129,23 @@ export class DdayManager {
         const groundY = getDdayHeight(r.pos.x, r.pos.z);
         if (r.pos.y <= groundY + 0.15) {
           impactPos = r.pos.clone();
-        } else if (player && player.alive && r.pos.distanceTo(player.getEyePosition()) < 1.15) {
+        } else if (!r.isFriendlyRocket && player && player.alive && r.pos.distanceTo(player.getEyePosition()) < 1.15) {
           impactPos = r.pos.clone();
+        } else if (r.isFriendlyRocket) {
+          // Direct hit check on German defenders
+          for (const e of liveEnemies) {
+            if (r.pos.distanceTo(e.getChestWorldPos()) < 1.05) {
+              impactPos = r.pos.clone();
+              break;
+            }
+          }
         }
       }
 
       // Billowing rocket contrail smoke
       r.smokeTimer -= dt;
       if (r.smokeTimer <= 0 && !impactPos) {
-        r.smokeTimer = 0.045;
+        r.smokeTimer = 0.04;
         this.effects.spawnSmokePuff(r.pos.clone(), 0.42, 0xd9d6ce, 0.72);
       }
 
@@ -2104,12 +2153,12 @@ export class DdayManager {
         const boomPos = impactPos || r.pos.clone();
         this.root.remove(r.mesh);
         this.rockets.splice(i, 1);
-        this._detonateBunkerBuster(boomPos, r.shooter, player);
+        this._detonateBunkerBuster(boomPos, r.shooter, player, Boolean(r.isFriendlyRocket));
       }
     }
   }
 
-  _detonateBunkerBuster(pos, shooter, player) {
+  _detonateBunkerBuster(pos, shooter, player, isFriendlyRocket = false) {
     this.effects.spawnExplosionVisual(pos);
     this.effects.spawnDestructionBurst(pos, 'metal');
     const distToPlayer = player ? pos.distanceTo(player.getEyePosition()) : 20;
@@ -2120,11 +2169,25 @@ export class DdayManager {
       player.addSuppression(Math.max(0.25, (1 - distToPlayer / 18) * 0.9));
     }
 
-    // Check if the Bunker-Buster warhead slammed into either Atlantic Wall Concrete Bunker!
+    // Friendly Bazooka rockets also blast open Seawall Concertina Wire & chain-detonate beach mines!
+    if (isFriendlyRocket) {
+      this.checkGrenadeBreach(pos, 5.2);
+      for (const m of this.landmines) {
+        if (m.armed && m.triggeredTimer < 0 && m.pos.distanceTo(pos) <= 5.5) {
+          m.triggeredTimer = 0.1;
+          m.triggerOwner = shooter === 'player' ? 'player' : 'mine';
+        }
+      }
+    }
+
+    // Check if the warhead slammed into either Atlantic Wall Concrete Bunker!
     for (const bs of this.bunkerStructs) {
       if (bs.breached) continue;
-      if (pos.distanceTo(bs.targetWorld) < 5.6) {
-        bs.hp = Math.max(0, bs.hp - 34); // 3 direct Bunker Buster hits blow the bunker open!
+      if (pos.distanceTo(bs.targetWorld) < 5.8) {
+        bs.hp = Math.max(0, bs.hp - 34); // 3 direct hits blow the concrete bunker front open!
+        if (shooter === 'player' && this.callbacks.onPlayerRocketHit) {
+          this.callbacks.onPlayerRocketHit();
+        }
         if (bs.hp <= 0) {
           bs.breached = true;
           bs.frontApron.visible = false;
@@ -2147,19 +2210,60 @@ export class DdayManager {
           }
           if (this.callbacks.onCallout) {
             this.callbacks.onCallout(
-              `${bs.name.toUpperCase()} SHATTERED BY BUNKER BUSTER! Front concrete & MG-42 destroyed!`
+              isFriendlyRocket
+                ? `DIRECT BAZOOKA HIT! ${bs.name.toUpperCase()} SHATTERED — MG-42 DESTROYED!`
+                : `${bs.name.toUpperCase()} SHATTERED BY BUNKER BUSTER! Front concrete & MG-42 destroyed!`
             );
           }
         } else if (this.callbacks.onCallout) {
           this.callbacks.onCallout(
-            `${bs.name.toUpperCase()} ROCKED BY BUNKER BUSTER! Concrete integrity: ${Math.ceil(bs.hp)}%`
+            isFriendlyRocket
+              ? `BAZOOKA HIT ON ${bs.name.toUpperCase()}! Concrete integrity down to ${Math.ceil(bs.hp)}%`
+              : `${bs.name.toUpperCase()} ROCKED BY BUNKER BUSTER! Concrete integrity: ${Math.ceil(bs.hp)}%`
           );
         }
         break;
       }
     }
 
-    // Heavy concussive splash damage through the firing slit (crouching behind concrete reduces blast by 60%!)
+    // Friendly U.S. Bazooka splash obliterates German defenders in a 6.8m blast radius!
+    if (isFriendlyRocket) {
+      const blastR = 6.8;
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const d = pos.distanceTo(e.getChestWorldPos());
+        if (d < blastR) {
+          const dmg = Math.round(165 * Math.pow(1 - d / blastR, 0.72));
+          if (dmg > 8) {
+            const res = e.takeDamage(dmg, 'body', this.effects);
+            if (shooter === 'player' && this.callbacks.onPlayerRocketHit) {
+              this.callbacks.onPlayerRocketHit();
+            }
+            if (res.killed) {
+              if (shooter === 'player' && this.callbacks.onPlayerRocketKill) {
+                this.callbacks.onPlayerRocketKill(e);
+              } else if (shooter !== 'player' && this.callbacks.onAIKill) {
+                this.callbacks.onAIKill(shooter, e, false, 'BAZOOKA');
+              }
+            }
+          }
+        }
+      }
+      // Small self-damage only if player shoots a Bazooka point-blank (<3.2m)
+      if (shooter === 'player' && player && player.alive && distToPlayer < 3.2) {
+        const selfDmg = Math.round(28 * (1 - distToPlayer / 3.2));
+        if (selfDmg > 4) {
+          const killed = player.takeDamage(selfDmg);
+          this.sound.playPlayerHurt();
+          if (killed && this.callbacks.onPlayerKilled) {
+            this.callbacks.onPlayerKilled({ shortName: 'Own Bazooka', team: 'allies' }, 'BAZOOKA');
+          }
+        }
+      }
+      return;
+    }
+
+    // Hostile Bunker Buster concussive splash damage through the firing slit (crouching behind concrete reduces blast by 60%!)
     const blastRadius = 6.2;
     if (player && player.alive) {
       const pDist = pos.distanceTo(player.getEyePosition());

@@ -518,10 +518,13 @@ export class HUDController {
       this.el.proxBubbles.innerHTML = '';
       this.el.proxEdgeLeft.innerHTML = '';
       this.el.proxEdgeRight.innerHTML = '';
-      if (this.el.hudKeyHints && this.el.hudKeyHints.dataset.mode !== 'combat') {
-        this.el.hudKeyHints.dataset.mode = 'combat';
+      const targetHintMode = isDday && this.factionId === 'us' ? 'dday_us' : 'combat';
+      if (this.el.hudKeyHints && this.el.hudKeyHints.dataset.mode !== targetHintMode) {
+        this.el.hudKeyHints.dataset.mode = targetHintMode;
         this.el.hudKeyHints.innerHTML =
-          '<span><b>WASD</b> Move</span><span><b>Space</b> Jump / Vault</span><span><b>C / Z</b> Crouch / Prone</span><span><b>1/2/3</b> Arms &amp; Shovel</span><span><b>G</b> Grenade</span><span><b>E</b> Toss Back / Smoke</span>';
+          targetHintMode === 'dday_us'
+            ? '<span><b>WASD</b> Move</span><span><b>Space</b> Jump</span><span><b>C / Z</b> Crouch / Prone</span><span><b>1/2/3</b> Arms &amp; <b>Bazooka</b></span><span><b>G</b> Grenade</span><span><b>E</b> Bangalore / Bunker MG</span>'
+            : '<span><b>WASD</b> Move</span><span><b>Space</b> Jump / Vault</span><span><b>C / Z</b> Crouch / Prone</span><span><b>1/2/3</b> Arms &amp; Shovel</span><span><b>G</b> Grenade</span><span><b>E</b> Toss Back / Smoke</span>';
       }
     }
     if (isCampaign && this.el.hudKeyHints) {

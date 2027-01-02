@@ -19,12 +19,14 @@ export class WeaponSystem {
     this.revolverParts = {};
     this.smgParts = {};
     this.hmgParts = {};
+    this.bazookaParts = {};
     this.sapperParts = {};
     this.sleeveMaterials = [];
     this._buildSMLE();
     this._buildWebley();
     this._buildSMG();
     this._buildHMG();
+    this._buildBazooka();
     this._buildShovel();
     this._buildSapperKit();
     this._buildCigaretteView();
@@ -38,6 +40,7 @@ export class WeaponSystem {
         rifle: WEAPONS.rifle.magSize,
         smg: WEAPONS.smg.magSize,
         hmg: WEAPONS.hmg.magSize,
+        bazooka: WEAPONS.bazooka.magSize,
         revolver: WEAPONS.revolver.magSize,
         shovel: 0,
         sapper: 0,
@@ -46,6 +49,7 @@ export class WeaponSystem {
         rifle: WEAPONS.rifle.reserveAmmo,
         smg: WEAPONS.smg.reserveAmmo,
         hmg: WEAPONS.hmg.reserveAmmo,
+        bazooka: WEAPONS.bazooka.reserveAmmo,
         revolver: WEAPONS.revolver.reserveAmmo,
         shovel: 0,
         sapper: 0,
@@ -282,10 +286,12 @@ export class WeaponSystem {
     this.state.ammo.rifle = WEAPONS.rifle.magSize;
     this.state.ammo.smg = WEAPONS.smg.magSize;
     this.state.ammo.hmg = WEAPONS.hmg.magSize;
+    this.state.ammo.bazooka = WEAPONS.bazooka.magSize;
     this.state.ammo.revolver = WEAPONS.revolver.magSize;
     this.state.reserve.rifle = WEAPONS.rifle.reserveAmmo;
     this.state.reserve.smg = WEAPONS.smg.reserveAmmo;
     this.state.reserve.hmg = WEAPONS.hmg.reserveAmmo;
+    this.state.reserve.bazooka = WEAPONS.bazooka.reserveAmmo;
     this.state.reserve.revolver = WEAPONS.revolver.reserveAmmo;
     this.state.grenades = forcePrimary === 'hmg' ? 3 : cls.grenades;
     this.state.adsAmount = 0;
@@ -1412,6 +1418,147 @@ export class WeaponSystem {
     this.root.add(g);
   }
 
+  // =========================================================
+  // WW2 M1A1 BAZOOKA 2.36" ANTI-BUNKER ROCKET LAUNCHER
+  // =========================================================
+  _buildBazooka() {
+    const g = new THREE.Group();
+    const { darkWoodMat, gunmetalMat, darkSteelMat, brassMat, skinMat, sleeveMat } =
+      this._makeGunMaterials();
+
+    const tubeMat = new THREE.MeshStandardMaterial({
+      bumpMap: this.textures?.gunmetalBump || null,
+      bumpScale: 0.009,
+      color: 0x454e37, // Authentic U.S. WW2 olive-drab steel rocket tube!
+      roughness: 0.56,
+      metalness: 0.44,
+    });
+    const hazardMat = new THREE.MeshStandardMaterial({
+      color: 0xdfb242, // Classic yellow ordnance band near muzzle
+      roughness: 0.54,
+      metalness: 0.14,
+    });
+    const warheadMat = new THREE.MeshStandardMaterial({
+      color: 0xc24328,
+      emissive: 0x421006,
+      emissiveIntensity: 0.25,
+      roughness: 0.48,
+      metalness: 0.28,
+    });
+
+    // Main 2.36-inch cylindrical launch tube extending over right shoulder
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 1.18, 16), tubeMat);
+    tube.rotation.x = Math.PI / 2;
+    tube.position.set(0, 0, -0.14);
+    g.add(tube);
+
+    // Dark hollow bore inside muzzle mouth
+    const bore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.036, 0.08, 14),
+      new THREE.MeshBasicMaterial({ color: 0x060708 })
+    );
+    bore.rotation.x = Math.PI / 2;
+    bore.position.set(0, 0, -0.71);
+    g.add(bore);
+
+    // Front flared blast ring + yellow ordnance identification stripe + twin barrel clamping rings
+    const frontFunnel = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.046, 0.075, 16), darkSteelMat);
+    frontFunnel.rotation.x = Math.PI / 2;
+    frontFunnel.position.set(0, 0, -0.71);
+    g.add(frontFunnel);
+
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.0458, 0.0458, 0.082, 16), hazardMat);
+    stripe.rotation.x = Math.PI / 2;
+    stripe.position.set(0, 0, -0.56);
+    g.add(stripe);
+
+    for (const rz of [-0.42, -0.10, 0.18]) {
+      const clamp = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.005, 6, 16), gunmetalMat);
+      clamp.position.set(0, 0, rz);
+      g.add(clamp);
+    }
+
+    // Rear flared venturi exhaust cone
+    const rearCone = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.074, 0.16, 16), darkSteelMat);
+    rearCone.rotation.x = Math.PI / 2;
+    rearCone.position.set(0, 0, 0.50);
+    g.add(rearCone);
+
+    // Side-mounted WW2 M1A1 Flip-Up Rectangular Ladder Sight on the left side of the tube!
+    const sightArm = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.012, 0.014), darkSteelMat);
+    sightArm.position.set(-0.058, 0.016, -0.44);
+    g.add(sightArm);
+    for (const sx of [-0.082, -0.054]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.058, 0.006), darkSteelMat);
+      post.position.set(sx, 0.024, -0.44);
+      g.add(post);
+    }
+    for (const sy of [0.002, 0.022, 0.042, 0.052]) {
+      const rung = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.0038, 0.005), sy === 0.022 ? brassMat : darkSteelMat);
+      rung.position.set(-0.068, sy, -0.44);
+      g.add(rung);
+    }
+    // Rear peep-sight ring aligned with the ladder sight at (-0.068, 0.022)
+    const rearPeep = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.0025, 6, 12), darkSteelMat);
+    rearPeep.position.set(-0.068, 0.022, -0.08);
+    g.add(rearPeep);
+
+    // Wooden shoulder rest, dry-cell ignition battery box & contoured pistol trigger grip!
+    const shoulderRest = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.058, 0.24), darkWoodMat);
+    shoulderRest.position.set(0, -0.064, 0.04);
+    g.add(shoulderRest);
+
+    const batteryBox = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.044, 0.095), gunmetalMat);
+    batteryBox.position.set(0.038, -0.044, -0.06);
+    g.add(batteryBox);
+
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.044), darkWoodMat);
+    grip.position.set(0, -0.098, -0.22);
+    grip.rotation.x = 0.22;
+    g.add(grip);
+
+    const guard = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.004, 5, 10, Math.PI), darkSteelMat);
+    guard.rotation.set(Math.PI, Math.PI / 2, 0);
+    guard.position.set(0, -0.08, -0.26);
+    g.add(guard);
+
+    // Loaded M6A1 HEAT Rocket Warhead nose peeking inside the muzzle mouth (hidden when empty!)
+    const warheadMesh = new THREE.Mesh(new THREE.ConeGeometry(0.031, 0.12, 10), warheadMat);
+    warheadMesh.rotation.x = -Math.PI / 2;
+    warheadMesh.position.set(0, 0, -0.71);
+    g.add(warheadMesh);
+
+    // Right trigger hand + forward stabilizing left hand & khaki sleeves!
+    const handR = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.056, 0.066), skinMat);
+    handR.position.set(0.008, -0.105, -0.21);
+    g.add(handR);
+    const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.044, 0.28, 8), sleeveMat);
+    armR.rotation.set(Math.PI / 2 - 0.35, 0, -0.25);
+    armR.position.set(0.075, -0.18, -0.09);
+    g.add(armR);
+
+    const handL = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.046, 0.072), skinMat);
+    handL.position.set(-0.014, -0.052, -0.42);
+    g.add(handL);
+    const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 0.34, 8), sleeveMat);
+    armL.rotation.set(Math.PI / 2 - 0.25, 0, 0.62);
+    armL.position.set(-0.14, -0.15, -0.32);
+    g.add(armL);
+
+    const muzzleAnchor = new THREE.Object3D();
+    muzzleAnchor.position.set(0, 0, -0.78);
+    g.add(muzzleAnchor);
+
+    const exhaustAnchor = new THREE.Object3D();
+    exhaustAnchor.position.set(0, 0, 0.58);
+    g.add(exhaustAnchor);
+
+    g.visible = false;
+    this.root.add(g);
+    this.bazookaParts = { muzzleAnchor, exhaustAnchor, warheadMesh };
+    this.models.bazooka = g;
+  }
+
   _buildShovel() {
     const g = new THREE.Group();
 
@@ -1762,6 +1909,7 @@ export class WeaponSystem {
     this.models.rifle.visible = id === 'rifle';
     this.models.smg.visible = id === 'smg';
     this.models.hmg.visible = id === 'hmg';
+    if (this.models.bazooka) this.models.bazooka.visible = id === 'bazooka';
     this.models.revolver.visible = id === 'revolver';
     this.models.shovel.visible = id === 'shovel';
     if (this.models.sapper) this.models.sapper.visible = id === 'sapper';
@@ -1798,8 +1946,8 @@ export class WeaponSystem {
     this.switchWeapon(this.state.primaryId);
   }
 
-  toggleWeapon(dir = 1) {
-    const order = [this.state.primaryId, 'revolver', 'shovel'];
+  toggleWeapon(dir = 1, thirdSlot = 'shovel') {
+    const order = [this.state.primaryId, 'revolver', thirdSlot];
     const idx = order.indexOf(this.state.current);
     const next = order[(idx + dir + order.length) % order.length];
     this.switchWeapon(next);
@@ -1920,6 +2068,13 @@ export class WeaponSystem {
         this.state.hmgOverheated = true;
         this.sound.playSteamHiss();
       }
+    } else if (spec.id === 'bazooka') {
+      this.sound.playRocketLaunch(1.0);
+      this.bazookaParts.muzzleAnchor.getWorldPosition(muzzleWorld);
+      this.effects.spawnMuzzleFlash(muzzleWorld, 1.55);
+      const backPos = new THREE.Vector3();
+      this.bazookaParts.exhaustAnchor.getWorldPosition(backPos);
+      this.effects.spawnSmokePuff(backPos, 0.72, 0xd8d5ce, 0.85);
     } else if (spec.id === 'smg') {
       this.sound.playSmgShot();
       this.smgParts.muzzleAnchor.getWorldPosition(muzzleWorld);
@@ -1963,6 +2118,7 @@ export class WeaponSystem {
       spec,
       muzzleWorld,
       spread: currentSpread,
+      isRocket: Boolean(spec.isLauncher),
     };
   }
 
@@ -2185,28 +2341,38 @@ export class WeaponSystem {
     const isRifle = this.state.current === 'rifle';
     const isSmg = this.state.current === 'smg';
     const isHmg = this.state.current === 'hmg';
+    const isBazooka = this.state.current === 'bazooka';
     const isShovel = this.state.current === 'shovel';
     const isSapper = this.state.current === 'sapper';
+
+    if (isBazooka && this.bazookaParts.warheadMesh) {
+      this.bazookaParts.warheadMesh.visible = this.state.ammo.bazooka > 0 && !this.state.reloading;
+    }
+
     const hipPos = isRifle
       ? new THREE.Vector3(0.21, -0.22, -0.34)
       : isHmg
         ? new THREE.Vector3(0.14, -0.22, -0.25)
-        : isSmg
-          ? new THREE.Vector3(0.21, -0.21, -0.28)
-          : isSapper
-            ? new THREE.Vector3(0.0, -0.22, -0.34)
-            : isShovel
-              ? new THREE.Vector3(0.18, -0.24, -0.28)
-              : new THREE.Vector3(0.175, -0.162, -0.33);
+        : isBazooka
+          ? new THREE.Vector3(0.21, -0.14, -0.20)
+          : isSmg
+            ? new THREE.Vector3(0.21, -0.21, -0.28)
+            : isSapper
+              ? new THREE.Vector3(0.0, -0.22, -0.34)
+              : isShovel
+                ? new THREE.Vector3(0.18, -0.24, -0.28)
+                : new THREE.Vector3(0.175, -0.162, -0.33);
     const adsPos = isRifle
       ? new THREE.Vector3(0.0, -0.092, -0.28)
       : isHmg
         ? new THREE.Vector3(0.0, -0.106, -0.21)
-        : isSmg
-          ? new THREE.Vector3(0.0, -0.088, -0.23)
-          : isShovel || isSapper
-            ? hipPos.clone()
-            : new THREE.Vector3(0.0, -0.088, -0.31);
+        : isBazooka
+          ? new THREE.Vector3(0.068, -0.022, -0.20)
+          : isSmg
+            ? new THREE.Vector3(0.0, -0.088, -0.23)
+            : isShovel || isSapper
+              ? hipPos.clone()
+              : new THREE.Vector3(0.0, -0.088, -0.31);
 
     const pos = new THREE.Vector3().lerpVectors(hipPos, adsPos, this.state.adsAmount);
     pos.x += bobX + breathX;

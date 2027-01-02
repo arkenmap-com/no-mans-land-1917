@@ -137,6 +137,25 @@ export const WEAPONS = {
     coolRate: 0.24,
     overheatCoolRate: 0.36,
   },
+  bazooka: {
+    id: 'bazooka',
+    name: 'M1A1 Bazooka 2.36"',
+    shortName: 'M1A1 BAZOOKA',
+    magSize: 1,                // Single-shot M6A1 HEAT rocket launcher
+    reserveAmmo: 5,            // 6 rockets total (1 loaded + 5 reserve!)
+    fireRate: 0.72,
+    reloadTime: 2.25,
+    bodyDamage: 165,
+    headDamage: 200,
+    hipSpread: 0.008,
+    adsSpread: 0.0018,
+    recoilPitch: 0.055,        // Recoilless rocket tube — steady shoulder kick!
+    recoilYaw: 0.012,
+    adsFov: 56,
+    boltAction: false,
+    automatic: false,
+    isLauncher: true,
+  },
   shovel: {
     id: 'shovel',
     name: 'Entrenching Shovel',

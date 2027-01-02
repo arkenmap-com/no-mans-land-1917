@@ -520,6 +520,14 @@ const ddayManager = new DdayManager(
       );
       checkRoundOutcome();
     },
+    onPlayerRocketHit: () => {
+      hud.showHitmarker(false);
+    },
+    onPlayerRocketKill: (victim) => {
+      game.stats.playerKills += 1;
+      hud.addKillFeed('You', getPlayerTeam(), victim.shortName, victim.team, 'BAZOOKA');
+      checkRoundOutcome();
+    },
     onVictory: () => {
       checkRoundOutcome();
     },
@@ -720,7 +728,7 @@ function startMatch() {
       isDefender ? 'DEFEND ATLANTIC WALL' : 'OMAHA BEACH LANDING',
       isDefender
         ? 'Man the Bunker MG-42 [E] and repel 50 American attackers — watch out for BUNKER BUSTERS!'
-        : 'Brace for ramp drop! Sprint past Czech Hedgehogs, blow seawall wire [E], and clear Bunkers WN-62!',
+        : 'Brace for ramp drop! Use your [3] M1A1 BAZOOKA & [E] Bangalores to shatter Bunkers WN-62!',
       'neutral'
     );
   } else {
@@ -1142,6 +1150,22 @@ function firePlayerWeapon() {
     return;
   }
 
+  // Handle WW2 M1A1 Bazooka Rocket Launch on D-Day Omaha Beach!
+  if (fired.isRocket) {
+    const { spec, muzzleWorld, spread } = fired;
+    game.stats.shotsFired += 1;
+    player.addRecoil(spec.recoilPitch, spec.recoilYaw, 0.24);
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    if (spread > 0) {
+      dir.x += (Math.random() - 0.5) * 2 * spread;
+      dir.y += (Math.random() - 0.5) * 2 * spread;
+      dir.z += (Math.random() - 0.5) * 2 * spread;
+      dir.normalize();
+    }
+    ddayManager.launchPlayerRocket(muzzleWorld, dir);
+    return;
+  }
+
   const { spec, muzzleWorld, spread } = fired;
   game.stats.shotsFired += 1;
   // Prone stance gives steadier recoil & tighter aim; tripod-mounted HMG uses light crisp shake!
@@ -1450,7 +1474,8 @@ window.addEventListener('wheel', (e) => {
       weapons.switchWeapon(weapons.state.primaryId);
       return;
     }
-    weapons.toggleWeapon(e.deltaY > 0 ? 1 : -1);
+    const thirdSlot = game.scenario === 'dday' && game.factionId === 'us' ? 'bazooka' : 'shovel';
+    weapons.toggleWeapon(e.deltaY > 0 ? 1 : -1, thirdSlot);
   }
 });
 
@@ -1641,7 +1666,16 @@ window.addEventListener('keydown', (e) => {
     weapons.switchWeapon('revolver');
   } else if (code === 'Digit3' && player.alive) {
     if (player.mountedMg) player.dismountMg(false);
-    weapons.switchWeapon('shovel');
+    if (game.scenario === 'dday' && game.factionId === 'us') {
+      weapons.switchWeapon('bazooka');
+    } else {
+      weapons.switchWeapon('shovel');
+    }
+  } else if (code === 'Digit4' && player.alive) {
+    if (game.scenario === 'dday' && game.factionId === 'us') {
+      if (player.mountedMg) player.dismountMg(false);
+      weapons.switchWeapon('bazooka');
+    }
   } else if (code === 'KeyQ' && player.alive) {
     if (game.scenario === 'defense') {
       if (player.mountedMg) {
@@ -1798,7 +1832,7 @@ function selectScenario(mode) {
       briefCopy.innerHTML =
         game.factionId === 'german'
           ? 'Man the usable <b>Bunker MG-42 [E]</b> inside Concrete Bunker <b>WN-62 East</b> and repel an invasion of <b>50 American attackers</b> pouring off Higgins crafts! Watch for shoulder-fired <b>U.S. Bunker Busters</b> that can blast your concrete bunker wide open!'
-          : 'Drop off a <b>Higgins LCVP landing craft</b> into the Normandy surf alongside 3 Allied squadmates. Dash between <b>steel Czech Hedgehogs</b> and craters under ripping <b>bunker MG-42 fire</b>, blow the concrete seawall wire with a <b>Bangalore Torpedo (E)</b>, and storm both walk-in <b>Atlantic Wall Concrete Bunkers</b>!';
+          : 'Drop off a <b>Higgins LCVP landing craft</b> into the Normandy surf alongside 3 Allied squadmates. Dash between <b>Czech Hedgehogs</b>, whip out your shoulder-fired <b>WW2 M1A1 Bazooka [3]</b> to shatter both <b>Concrete Bunkers WN-62</b>, blow seawall wire with <b>Bangalores [E]</b>, and storm the bluffs!';
     } else {
       briefHead.textContent = 'SECTOR 4B • 2v2 TRENCH WARFARE';
       briefCopy.innerHTML =
