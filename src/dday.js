@@ -1308,10 +1308,18 @@ export class DdayManager {
   }
 
   _spawnGermanDefenderTeam() {
-    // 2 German bunker allies holding WN-62 West & center parapet while player defends WN-62 East!
+    // 6 German AI defenders + Player = 7 total Atlantic Wall defenders holding WN-62 & the Normandy bluffs!
     const specs = [
-      { id: 'dd_de_a1', name: 'Gefr. Weber', shortName: 'Gefr. Weber', x: -13.0, z: -27.2, y: 6.2 },
-      { id: 'dd_de_a2', name: 'Uffz. Klein', shortName: 'Uffz. Klein', x: 0.0, z: -21.2, y: getDdayHeight(0, -21.2) },
+      // WN-62 West Bunker MG-42 Gunner
+      { id: 'dd_de_a1', name: 'Gefr. Weber', shortName: 'Gefr. Weber', x: -13.0, z: -27.2, y: 6.2, isMg: true },
+      // WN-62 East Bunker Flank Rifleman right beside the player
+      { id: 'dd_de_a2', name: 'Sch. Brandt', shortName: 'Sch. Brandt', x: 15.1, z: -27.4, y: 6.2, isMg: false },
+      // Upper Center Bluff Sandbag Trench (2 defenders covering center wire breach)
+      { id: 'dd_de_a3', name: 'Uffz. Klein', shortName: 'Uffz. Klein', x: -1.1, z: -21.2, y: getDdayHeight(-1.1, -21.2), isMg: false },
+      { id: 'dd_de_a4', name: 'Hptm. Wolff', shortName: 'Hptm. Wolff', x: 1.5, z: -21.3, y: getDdayHeight(1.5, -21.3), isMg: false },
+      // Lower West & East Bluff Sandbag Rifle Pits (covering left & right seawall wire breaches)
+      { id: 'dd_de_a5', name: 'Sch. Kruger', shortName: 'Sch. Kruger', x: -10.5, z: -13.6, y: getDdayHeight(-10.5, -13.6), isMg: false },
+      { id: 'dd_de_a6', name: 'Sch. Bauer', shortName: 'Sch. Bauer', x: 10.5, z: -13.6, y: getDdayHeight(10.5, -13.6), isMg: false },
     ];
     for (const sp of specs) {
       const s = new Soldier(
@@ -1319,14 +1327,22 @@ export class DdayManager {
         { id: sp.id, name: sp.name, shortName: sp.shortName, team: 'central', isFriendly: true, helmet: 'stahlhelm' },
         this.textures
       );
-      s.maxHp = 150;
+      s.maxHp = sp.isMg ? 165 : 135;
       s.reset(sp.x, sp.z);
       s.customFloorY = sp.y;
       s.position.set(sp.x, sp.y, sp.z);
       s.facingYaw = Math.PI;
+      s.crouchAmount = sp.isMg ? 0.14 : 0.65;
       s.updatePose(0.016, 0, false);
       this.allies.push(s);
-      this.brains.set(s.id, { role: 'ally_bunker', fireTimer: 1.0 + Math.random() });
+      this.brains.set(s.id, {
+        role: 'ally_bunker',
+        isMg: sp.isMg,
+        burstLeft: 0,
+        peeking: sp.isMg || Math.random() < 0.6,
+        peekTimer: 1.6 + Math.random() * 1.8,
+        fireTimer: 0.9 + Math.random() * 1.3,
+      });
     }
   }
 
@@ -1888,13 +1904,53 @@ export class DdayManager {
       if (!b) continue;
 
       if (b.role === 'ally_bunker') {
-        // German defender teammate holding WN-62 West
-        s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.25, Math.min(1, dt * 6));
-        b.fireTimer -= dt;
-        if (b.fireTimer <= 0 && liveEnemies.length > 0) {
-          const tgt = liveEnemies[Math.floor(Math.random() * liveEnemies.length)];
-          this._fireSoldierShot(s, tgt.getChestWorldPos(), null, liveEnemies, false);
-          b.fireTimer = 1.1 + Math.random() * 1.1;
+        // 6 German Atlantic Wall garrison teammates holding WN-62 West, East flank, & bluff rifle pits!
+        let tgt = null;
+        if (liveEnemies.length > 0) {
+          let bestDist = Infinity;
+          for (const e of liveEnemies) {
+            const d = e.position.distanceTo(s.position);
+            if (d < bestDist) {
+              bestDist = d;
+              tgt = e;
+            }
+          }
+          if (tgt) {
+            s.facingYaw = lerpAngle(
+              s.facingYaw,
+              Math.atan2(-(tgt.position.x - s.position.x), -(tgt.position.z - s.position.z)),
+              Math.min(1, dt * 8)
+            );
+          }
+        }
+
+        if (b.isMg) {
+          s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, b.burstLeft > 0 ? 0.08 : 0.35, Math.min(1, dt * 8));
+          b.fireTimer -= dt;
+          if (b.fireTimer <= 0 && tgt) {
+            if (b.burstLeft > 0) {
+              this._fireSoldierShot(s, tgt.getChestWorldPos(), null, liveEnemies, true);
+              b.burstLeft -= 1;
+              b.fireTimer = 0.12;
+            } else {
+              b.burstLeft = 3 + Math.floor(Math.random() * 4);
+              b.fireTimer = 1.4 + Math.random() * 1.4;
+            }
+          }
+        } else {
+          b.peekTimer -= dt;
+          if (b.peekTimer <= 0) {
+            b.peeking = !b.peeking;
+            b.peekTimer = b.peeking ? 2.1 + Math.random() * 1.6 : 1.2 + Math.random() * 1.2;
+          }
+          s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, b.peeking ? 0.14 : 0.78, Math.min(1, dt * 7));
+          if (b.peeking) {
+            b.fireTimer -= dt;
+            if (b.fireTimer <= 0 && tgt) {
+              this._fireSoldierShot(s, tgt.getChestWorldPos(), null, liveEnemies, false);
+              b.fireTimer = 1.15 + Math.random() * 1.1;
+            }
+          }
         }
         s.updatePose(dt, 0, false);
         continue;
@@ -2094,8 +2150,24 @@ export class DdayManager {
           s.crouchAmount = THREE.MathUtils.lerp(s.crouchAmount, 0.45, Math.min(1, dt * 7));
         }
         b.fireTimer -= dt;
-        if (b.fireTimer <= 0 && player.alive) {
-          this._fireSoldierShot(s, player.getTargetPoints().chest, player, liveAllies, false);
+        if (b.fireTimer <= 0 && (player.alive || liveAllies.length > 0)) {
+          // Engage either the nearest German bluff defender or the player in WN-62!
+          let shotTarget = player.alive ? player.getTargetPoints().chest : null;
+          if (liveAllies.length > 0 && (!shotTarget || Math.random() < 0.55)) {
+            let nearAlly = liveAllies[0];
+            let bestD = nearAlly.position.distanceTo(s.position);
+            for (const a of liveAllies) {
+              const d = a.position.distanceTo(s.position);
+              if (d < bestD) {
+                bestD = d;
+                nearAlly = a;
+              }
+            }
+            shotTarget = nearAlly.getChestWorldPos();
+          }
+          if (shotTarget) {
+            this._fireSoldierShot(s, shotTarget, player, liveAllies, false);
+          }
           b.fireTimer = 1.85 + Math.random() * 1.4;
         }
         s.updatePose(dt, moving ? b.speed : 0, moving);

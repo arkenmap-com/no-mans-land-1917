@@ -1831,7 +1831,7 @@ function selectScenario(mode) {
       briefHead.textContent = 'JUNE 6, 1944 • OMAHA BEACH (DOG GREEN)';
       briefCopy.innerHTML =
         game.factionId === 'german'
-          ? 'Man the usable <b>Bunker MG-42 [E]</b> inside Concrete Bunker <b>WN-62 East</b> and repel an invasion of <b>50 American attackers</b> pouring off Higgins crafts! Watch for shoulder-fired <b>U.S. Bunker Busters</b> that can blast your concrete bunker wide open!'
+          ? 'Lead a <b>7-man German garrison</b> across Concrete Bunkers <b>WN-62</b> and the Normandy bluffs — man the usable <b>Bunker MG-42 [E]</b> to repel an invasion of <b>50 American attackers</b> and shoulder-fired <b>U.S. Bunker Busters</b>!'
           : 'Drop off a <b>Higgins LCVP landing craft</b> into the Normandy surf alongside 3 Allied squadmates. Dash between <b>Czech Hedgehogs</b>, whip out your shoulder-fired <b>WW2 M1A1 Bazooka [3]</b> to shatter both <b>Concrete Bunkers WN-62</b>, blow seawall wire with <b>Bangalores [E]</b>, and storm the bluffs!';
     } else {
       briefHead.textContent = 'SECTOR 4B • 2v2 TRENCH WARFARE';
