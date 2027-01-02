@@ -251,13 +251,13 @@ export class WeaponSystem {
     this._syncFactionSidearm();
   }
 
-  getDisplayWeaponName() {
+  getDisplayWeaponName(mountedNest = null) {
     const f = FACTIONS[this.state.factionId] || FACTIONS.us;
     const id = this.state.current;
     if (id === 'rifle') return f.rifleName;
     if (id === 'revolver') return f.revolverName;
     if (id === 'smg') return f.smgName;
-    if (id === 'hmg') return f.hmgName;
+    if (id === 'hmg') return (mountedNest && mountedNest.displayName) || f.hmgName;
     return WEAPONS[id].name;
   }
 
@@ -1869,7 +1869,8 @@ export class WeaponSystem {
     }
 
     this.state.ammo[spec.id] -= 1;
-    this.state.fireCooldown = spec.fireRate;
+    const isBunkerMg42 = spec.id === 'hmg' && mountedNest && mountedNest.isMg42;
+    this.state.fireCooldown = isBunkerMg42 ? 0.072 : spec.fireRate;
     this.state.recoilKickZ =
       spec.id === 'rifle' ? 0.088 : spec.id === 'hmg' ? 0.024 : spec.id === 'smg' ? 0.036 : 0.052;
     this.state.recoilKickRot =
@@ -1885,11 +1886,17 @@ export class WeaponSystem {
         this.state.boltCasingEjected = false;
       }
     } else if (spec.id === 'hmg') {
-      this.sound.playHmgShot();
+      if (isBunkerMg42) {
+        this.sound.playMg42Shot(1.0);
+      } else {
+        this.sound.playHmgShot();
+      }
       if (mountedNest) {
         mountedNest.turretGroup.updateMatrixWorld(true);
         mountedNest.muzzleAnchor.getWorldPosition(muzzleWorld);
-        mountedNest.beltGroup.position.y = 0.030 + Math.random() * 0.011;
+        if (mountedNest.beltGroup) {
+          mountedNest.beltGroup.position.y = 0.030 + Math.random() * 0.011;
+        }
       } else {
         this.hmgParts.muzzleAnchor.getWorldPosition(muzzleWorld);
         this.hmgParts.beltGroup.position.y = 0.028 + Math.random() * 0.012;
@@ -2151,15 +2158,17 @@ export class WeaponSystem {
       if (this.state.reloading) {
         const rp = 1 - this.state.reloadTimer / this.state.reloadDuration;
         const dip = Math.sin(rp * Math.PI);
-        mountedNest.ammoBox.position.y = -0.042 - dip * 0.11;
-        mountedNest.beltGroup.position.y = 0.034 - dip * 0.06;
+        if (mountedNest.ammoBox) mountedNest.ammoBox.position.y = -0.042 - dip * 0.11;
+        if (mountedNest.beltGroup) mountedNest.beltGroup.position.y = 0.034 - dip * 0.06;
       } else {
-        mountedNest.ammoBox.position.y = -0.042;
-        mountedNest.beltGroup.position.y = THREE.MathUtils.lerp(
-          mountedNest.beltGroup.position.y,
-          0.034,
-          Math.min(1, dt * 16)
-        );
+        if (mountedNest.ammoBox) mountedNest.ammoBox.position.y = -0.042;
+        if (mountedNest.beltGroup) {
+          mountedNest.beltGroup.position.y = THREE.MathUtils.lerp(
+            mountedNest.beltGroup.position.y,
+            0.034,
+            Math.min(1, dt * 16)
+          );
+        }
       }
       return;
     }

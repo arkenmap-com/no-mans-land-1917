@@ -1356,27 +1356,32 @@ export function buildWorld(scene, textures, assets = null) {
   buildBarbedWireLine(-3.1, 3, 14, false);
 
   // =========================================================
-  // 7B. NO MAN'S LAND LINE MINES (2 DEFENSIVE MINE LINES + CENTER BELT)
+  // 7B. NO MAN'S LAND LINE MINES (CAMOUFLAGED MUD-BROWN / EARTHY IRON!)
   // =========================================================
   const mineBodyMat = new THREE.MeshStandardMaterial({
-    color: 0x363b36,
-    roughness: 0.62,
-    metalness: 0.68,
+    color: 0x453b2e, // Camouflaged dark wet-mud brown iron casing
+    roughness: 0.88,
+    metalness: 0.22,
   });
   const mineHornMat = new THREE.MeshStandardMaterial({
-    color: 0xc29c48, // Brass pressure horns
-    roughness: 0.35,
-    metalness: 0.85,
+    color: 0x5c5240, // Dull tarnished mud-bronze pressure prongs
+    roughness: 0.80,
+    metalness: 0.30,
   });
   const mineTipMat = new THREE.MeshStandardMaterial({
-    color: 0xb8352a, // Subtle weathered red warning band so sharp eyes can spot mines!
-    roughness: 0.6,
+    color: 0x4f4435, // Earth-drab weathered pressure cap (blends into No Man's Land mud!)
+    roughness: 0.90,
+    metalness: 0.12,
+  });
+  const mineStakeTipMat = new THREE.MeshStandardMaterial({
+    color: 0x574d3e, // Subtle weathered khaki-wood stake tip
+    roughness: 0.92,
   });
   const mineCraterMat = new THREE.MeshStandardMaterial({
     color: 0x241d15,
     roughness: 0.98,
   });
-  const tripwireMat = new THREE.LineBasicMaterial({ color: 0x453f38 });
+  const tripwireMat = new THREE.LineBasicMaterial({ color: 0x433b31 });
 
   function buildMineLine(coords, lineTag) {
     let prevPos = null;
@@ -1406,13 +1411,13 @@ export function buildWorld(scene, textures, assets = null) {
         group.add(horn);
       }
 
-      // Small angled wooden warning marker stake beside each mine so lines are readable across No Man's Land!
-      const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.44, 6), darkWoodMat);
-      stake.position.set(0.32, 0.18, 0.05);
+      // Subtle weathered wooden stake beside each mine (blends into mud & debris)
+      const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.34, 6), darkWoodMat);
+      stake.position.set(0.30, 0.14, 0.05);
       stake.rotation.z = -0.14;
       group.add(stake);
-      const stakeTip = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.1, 6), mineTipMat);
-      stakeTip.position.set(0.35, 0.36, 0.05);
+      const stakeTip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.07, 6), mineStakeTipMat);
+      stakeTip.position.set(0.32, 0.28, 0.05);
       stakeTip.rotation.z = -0.14;
       group.add(stakeTip);
 

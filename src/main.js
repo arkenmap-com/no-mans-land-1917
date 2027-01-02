@@ -859,7 +859,10 @@ function enterFreeWalkSplash({
   game.smokingTimer = 0;
   isMouseDown = false;
   weapons.setAds(false);
-  player.enableFreeRoam();
+  const canWalk = Boolean(player.alive);
+  if (canWalk) {
+    player.enableFreeRoam();
+  }
   game.splashPrimaryAction = onPrimary;
   game.splashSecondaryAction = onSecondary;
   game.splashSecondaryKey = secondaryKey;
@@ -873,6 +876,7 @@ function enterFreeWalkSplash({
     primaryLabel,
     secondaryLabel,
     showMenu: true,
+    canWalk,
   });
 }
 
@@ -888,8 +892,8 @@ function checkRoundOutcome() {
         title: 'FALLEN ON THE BEACH',
         subtitle:
           ddayManager.role === 'attacker'
-            ? 'Pinned down under Atlantic Wall fire — explore the beach or retry the landing'
-            : 'Bunker WN-62 overrun — walk the sector or retry defense',
+            ? 'Pinned down under Atlantic Wall fire — retry the landing or return to menu'
+            : 'Bunker WN-62 overrun — retry defense or return to menu',
         tone: 'defeat',
         statsHtml: buildCombatStatsHtml('SQUAD'),
         primaryLabel: 'RETRY LANDING [ENTER]',
@@ -925,7 +929,7 @@ function checkRoundOutcome() {
       enterFreeWalkSplash({
         kicker: `WAVE ${failedWave + 1} / ${DEFENSE_WAVES.length} • LINE BREACHED`,
         title: 'TRENCH OVERRUN',
-        subtitle: 'Walk the trenches freely, retry this wave, or restart from Wave 1',
+        subtitle: 'You fell defending the line — retry this wave or restart from Wave 1',
         tone: 'defeat',
         statsHtml: buildCombatStatsHtml(faction.allyProfile.shortName.toUpperCase()),
         primaryLabel: `RETRY WAVE ${failedWave + 1} [ENTER]`,
@@ -1020,7 +1024,9 @@ function checkRoundOutcome() {
       enterFreeWalkSplash({
         kicker: playerWonRound ? 'MATCH COMPLETE • SECTOR SECURED' : 'MATCH COMPLETE • SECTOR LOST',
         title: winnerLabel,
-        subtitle: `${scoreText} — Walk across No Man's Land & trenches freely!`,
+        subtitle: player.alive
+          ? `${scoreText} — Walk across No Man's Land & trenches freely!`
+          : `${scoreText} — Fight again or return to main menu`,
         tone: playerWonRound ? 'victory' : 'defeat',
         statsHtml: buildCombatStatsHtml(faction.allyProfile.shortName.toUpperCase()),
         primaryLabel: 'PLAY AGAIN [ENTER]',
@@ -1055,7 +1061,7 @@ function checkRoundOutcome() {
       enterFreeWalkSplash({
         kicker: `ROUND ${game.roundNumber} LOST`,
         title: playerIsUs ? 'GERMAN ROUND VICTORY' : 'U.S. ROUND VICTORY',
-        subtitle: `${scoreText} — Walk around freely, retry Round ${game.roundNumber}, or continue`,
+        subtitle: `${scoreText} — Retry Round ${game.roundNumber} or continue to Round ${game.roundNumber + 1}`,
         tone: 'defeat',
         primaryLabel: `RETRY ROUND ${game.roundNumber} [ENTER]`,
         onPrimary: () => {
@@ -1088,7 +1094,7 @@ function firePlayerWeapon() {
   // Allow digging with the shovel even during the brief pre-round countdown!
   if (game.phase !== 'live' && weapons.state.current !== 'shovel') return;
 
-  if (game.scenario === 'defense' && weapons.state.current === 'hmg' && !player.mountedMg) {
+  if (weapons.state.current === 'hmg' && !player.mountedMg) {
     return;
   }
 
@@ -1253,12 +1259,24 @@ function handleInteract() {
     return;
   }
 
-  // 1A. On D-Day Omaha Beach: [E] plants & detonates a Bangalore Torpedo on seawall concertina wire!
+  // 1A. On D-Day Omaha Beach: [E] dismounts/mans Bunker MG-42 OR plants Bangalore Torpedo on seawall wire!
   if (game.scenario === 'dday') {
+    if (player.mountedMg) {
+      player.dismountMg(false);
+      weapons.switchWeapon(weapons.state.primaryId);
+      return;
+    }
     const nearWire = ddayManager.getNearbyBreachWire(player.position);
     if (nearWire) {
       ddayManager.breachWire(nearWire, true);
       player.addExplosionShake(0.85);
+      return;
+    }
+    const nearNest = ddayManager.getNearbyMgNest(player.position, 2.75);
+    if (nearNest) {
+      player.mountMg(nearNest);
+      weapons.switchWeapon('hmg');
+      sound.playImpactThud('metal');
       return;
     }
     return;
@@ -1378,6 +1396,7 @@ document.addEventListener('pointerlockchange', () => {
 
 canvas.addEventListener('mousedown', (e) => {
   if (game.mode !== 'playing' || game.chatOpen || game.satchelOpen || game.coopOpen) return;
+  if (isEndSplashActive() && !player.alive) return; // Keep cursor free when KIA so Retry/Menu clicks are effortless
   sound.ensureContext();
   if (document.pointerLockElement !== canvas) {
     requestPointerLockSafe();
@@ -1420,6 +1439,11 @@ window.addEventListener('wheel', (e) => {
       } else {
         weapons.switchWeapon(weapons.state.current === 'revolver' ? 'shovel' : 'revolver');
       }
+      return;
+    }
+    if (player.mountedMg) {
+      player.dismountMg(false);
+      weapons.switchWeapon(weapons.state.primaryId);
       return;
     }
     weapons.toggleWeapon(e.deltaY > 0 ? 1 : -1);
@@ -1470,7 +1494,7 @@ window.addEventListener('keydown', (e) => {
 
   if (game.mode !== 'playing') return;
 
-  // End-of-round & post-game free-walk action splash shortcuts (WASD + Space still move & jump freely!)
+  // End-of-round & post-game splash shortcuts (only alive players can walk/jump/crouch freely!)
   if (isEndSplashActive()) {
     if (code === 'Enter' && game.splashPrimaryAction) {
       e.preventDefault();
@@ -1482,18 +1506,20 @@ window.addEventListener('keydown', (e) => {
       game.splashSecondaryAction();
       return;
     }
-    if (code === 'Space') {
-      e.preventDefault();
-      player.jump(sound);
-      return;
-    }
-    if (code === 'KeyC') {
-      player.toggleCrouch();
-      return;
-    }
-    if (code === 'KeyZ' || code === 'KeyX') {
-      player.toggleProne();
-      return;
+    if (player.alive) {
+      if (code === 'Space') {
+        e.preventDefault();
+        player.jump(sound);
+        return;
+      }
+      if (code === 'KeyC') {
+        player.toggleCrouch();
+        return;
+      }
+      if (code === 'KeyZ' || code === 'KeyX') {
+        player.toggleProne();
+        return;
+      }
     }
     return;
   }
@@ -1577,14 +1603,14 @@ window.addEventListener('keydown', (e) => {
   if (code === 'KeyC') {
     if (player.mountedMg) {
       player.dismountMg(true);
-      weapons.switchWeapon('revolver');
+      weapons.switchWeapon(game.scenario === 'dday' ? weapons.state.primaryId : 'revolver');
     } else {
       player.toggleCrouch();
     }
   } else if (code === 'KeyZ' || code === 'KeyX') {
     if (player.mountedMg) {
       player.dismountMg(true);
-      weapons.switchWeapon('revolver');
+      weapons.switchWeapon(game.scenario === 'dday' ? weapons.state.primaryId : 'revolver');
     }
     player.toggleProne();
   } else if (code === 'KeyR' && player.alive) {
@@ -1603,6 +1629,7 @@ window.addEventListener('keydown', (e) => {
         }
       }
     } else {
+      if (player.mountedMg) player.dismountMg(false);
       weapons.switchPrimary();
     }
   } else if (code === 'Digit2' && player.alive) {
@@ -1620,6 +1647,7 @@ window.addEventListener('keydown', (e) => {
         weapons.switchWeapon(weapons.state.current === 'revolver' ? 'shovel' : 'revolver');
       }
     } else {
+      if (player.mountedMg) player.dismountMg(false);
       weapons.switchWeapon(weapons.state.current === weapons.state.primaryId ? 'revolver' : weapons.state.primaryId);
     }
   } else if (code === 'KeyG' && player.alive) {
@@ -1630,10 +1658,10 @@ window.addEventListener('keydown', (e) => {
     blowTrenchWhistle();
   } else if (code === 'Space') {
     e.preventDefault();
-    if (player.alive || player.freeRoam) {
+    if (player.alive) {
       if (player.mountedMg) {
         player.dismountMg(false);
-        weapons.switchWeapon('revolver');
+        weapons.switchWeapon(game.scenario === 'dday' ? weapons.state.primaryId : 'revolver');
       } else {
         player.jump(sound);
       }
@@ -2056,14 +2084,19 @@ function animate(now) {
     }
 
     const moveFactor = player.update(dt, weapons, null, elapsed, null, null, ddayManager);
-    weapons.update(dt, moveFactor, player.alive, player.proneAmount, null, null);
+    weapons.update(dt, moveFactor, player.alive, player.proneAmount, null, player.mountedMg);
     ddayManager.update(dt, elapsed, player, isLive);
     effects.update(dt);
 
     const nearWire = ddayManager.getNearbyBreachWire(player.position);
+    const nearMg = !player.mountedMg ? ddayManager.getNearbyMgNest(player.position, 2.75) : null;
     const interactPrompt =
-      player.alive && nearWire
-        ? { text: '[E] PLANT & DETONATE BANGALORE TORPEDO (BREACH SEAWALL WIRE!)', style: 'urgent' }
+      player.alive && !isEndSplashActive()
+        ? nearWire
+          ? { text: '[E] PLANT & DETONATE BANGALORE TORPEDO (BREACH SEAWALL WIRE!)', style: 'urgent' }
+          : nearMg
+            ? { text: `[E] MAN BUNKER MG-42 (${nearMg.label})`, style: 'shovel' }
+            : null
         : null;
     const objState = ddayManager.getObjectiveState(player.position);
 

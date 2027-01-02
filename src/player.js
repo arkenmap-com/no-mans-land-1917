@@ -111,8 +111,14 @@ export class PlayerController {
     this.inCraterCover = false;
     this.onFiringStep = true;
     this.inCover = false;
-    this.yaw = THREE.MathUtils.clamp(nest.turretGroup.rotation.y || 0, -1.38, 1.38);
-    this.pitch = THREE.MathUtils.clamp(nest.turretGroup.rotation.x || -0.04, -0.56, 0.44);
+    const baseYaw = nest.baseYaw || 0;
+    const yawLim = nest.yawLimit ?? 1.38;
+    const minP = nest.minPitch ?? -0.56;
+    const maxP = nest.maxPitch ?? 0.44;
+    const curYaw = nest.turretGroup.rotation.y !== 0 ? nest.turretGroup.rotation.y : baseYaw;
+    const curPitch = nest.turretGroup.rotation.x !== 0 ? nest.turretGroup.rotation.x : (nest.defaultPitch ?? -0.04);
+    this.yaw = THREE.MathUtils.clamp(curYaw, baseYaw - yawLim, baseYaw + yawLim);
+    this.pitch = THREE.MathUtils.clamp(curPitch, minP, maxP);
     this.recoilPitchOffset = 0;
     this.recoilYawOffset = 0;
     if (nest.handsGroup) nest.handsGroup.visible = true;
@@ -127,9 +133,15 @@ export class PlayerController {
     if (nest.handsGroup) nest.handsGroup.visible = false;
     this.mountedMg = null;
     if (intoCover) {
-      this.position.set(nest.x, TRENCH.FLOOR_Y, 14.42);
-      this.feetY = TRENCH.FLOOR_Y;
-      this.currentFloorY = TRENCH.FLOOR_Y;
+      if (nest.coverPos) {
+        this.position.copy(nest.coverPos);
+        this.feetY = nest.coverPos.y;
+        this.currentFloorY = nest.coverPos.y;
+      } else {
+        this.position.set(nest.x, TRENCH.FLOOR_Y, 14.42);
+        this.feetY = TRENCH.FLOOR_Y;
+        this.currentFloorY = TRENCH.FLOOR_Y;
+      }
       this.crouchToggle = true;
       this.crouchAmount = 0.65;
     } else {
@@ -168,6 +180,7 @@ export class PlayerController {
   }
 
   enableFreeRoam() {
+    if (!this.alive) return; // Never allow moving around after death!
     this.freeRoam = true;
     this.damageFlash = 0;
     this.suppression = 0;
@@ -184,23 +197,27 @@ export class PlayerController {
   }
 
   onMouseMove(dx, dy, adsAmount) {
-    if (!this.alive && !this.freeRoam) return;
+    if (!this.alive) return;
     // Lower sensitivity while aiming down iron sights for precision marksmanship
     const adsMult = this.mountedMg ? 0.88 : THREE.MathUtils.lerp(1.0, 0.48, adsAmount);
     const scale = this.sensitivity * adsMult;
     this.yaw -= dx * scale;
     this.pitch -= dy * scale;
     if (this.mountedMg) {
-      this.yaw = THREE.MathUtils.clamp(this.yaw, -1.38, 1.38);
-      this.pitch = THREE.MathUtils.clamp(this.pitch, -0.56, 0.44);
+      const baseYaw = this.mountedMg.baseYaw || 0;
+      const yawLim = this.mountedMg.yawLimit ?? 1.38;
+      const minP = this.mountedMg.minPitch ?? -0.56;
+      const maxP = this.mountedMg.maxPitch ?? 0.44;
+      this.yaw = THREE.MathUtils.clamp(this.yaw, baseYaw - yawLim, baseYaw + yawLim);
+      this.pitch = THREE.MathUtils.clamp(this.pitch, minP, maxP);
     } else {
       this.pitch = THREE.MathUtils.clamp(this.pitch, -1.22, 1.18);
     }
   }
 
   addRecoil(pitchAmt, yawAmt, shakeAmt = 0.14) {
-    const minPitch = this.mountedMg ? -0.56 : -1.22;
-    const maxPitch = this.mountedMg ? 0.44 : 1.18;
+    const minPitch = this.mountedMg ? (this.mountedMg.minPitch ?? -0.56) : -1.22;
+    const maxPitch = this.mountedMg ? (this.mountedMg.maxPitch ?? 0.44) : 1.18;
     this.pitch = THREE.MathUtils.clamp(this.pitch + pitchAmt * 0.72, minPitch, maxPitch);
     this.recoilPitchOffset += pitchAmt * 0.55;
     this.recoilYawOffset += (Math.random() - 0.5) * 2 * yawAmt;
@@ -251,7 +268,7 @@ export class PlayerController {
   }
 
   jump(sound = null) {
-    if (!this.alive && !this.freeRoam) return false;
+    if (!this.alive) return false;
     // Pressing Space while prone smoothly stands you back up!
     if (this.proneToggle) {
       this.proneToggle = false;
@@ -303,8 +320,8 @@ export class PlayerController {
     this.recoilPitchOffset = THREE.MathUtils.lerp(this.recoilPitchOffset, 0, Math.min(1, dt * 11));
     this.recoilYawOffset = THREE.MathUtils.lerp(this.recoilYawOffset, 0, Math.min(1, dt * 11));
 
-    // If player is dead (and NOT in post-round/post-game free roam), smoothly spectate ally Davies
-    if (!this.alive && !this.freeRoam) {
+    // If player is dead, NEVER allow movement — stay fallen (or spectate surviving ally in 2v2)!
+    if (!this.alive) {
       if (allySoldier && allySoldier.alive) {
         const ax = allySoldier.position.x;
         const ay = allySoldier.position.y;
@@ -582,14 +599,20 @@ export class PlayerController {
     const nest = this.mountedMg;
     if (!nest) return;
 
-    const yawNow = THREE.MathUtils.clamp(this.yaw + this.recoilYawOffset, -1.42, 1.42);
-    const pitchNow = THREE.MathUtils.clamp(this.pitch + this.recoilPitchOffset, -0.60, 0.48);
+    const baseYaw = nest.baseYaw || 0;
+    const yawLim = (nest.yawLimit ?? 1.38) + 0.04;
+    const minP = (nest.minPitch ?? -0.56) - 0.04;
+    const maxP = (nest.maxPitch ?? 0.44) + 0.04;
+
+    const yawNow = THREE.MathUtils.clamp(this.yaw + this.recoilYawOffset, baseYaw - yawLim, baseYaw + yawLim);
+    const pitchNow = THREE.MathUtils.clamp(this.pitch + this.recoilPitchOffset, minP, maxP);
 
     nest.turretGroup.rotation.set(pitchNow, yawNow, 0, 'YXZ');
     nest.turretGroup.updateMatrixWorld(true);
 
     // Position camera eye right behind & cleanly above the raised mounted MG breech!
-    const localEye = new THREE.Vector3(0, 0.195, 0.58);
+    const eyeOffset = nest.eyeOffset || new THREE.Vector3(0, 0.195, 0.58);
+    const localEye = eyeOffset.clone();
     localEye.applyQuaternion(nest.turretGroup.quaternion).add(nest.pivotPos);
     this.mountedEyePos.copy(localEye);
 

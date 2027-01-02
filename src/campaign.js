@@ -893,18 +893,23 @@ export class CampaignManager {
     // =========================================================
     // 8. BUILD 10 SLOW-DEFUSE WW1 MINES
     // =========================================================
-    const mineBodyMat = new THREE.MeshStandardMaterial({ color: 0x353a36, roughness: 0.58, metalness: 0.72 });
+    // Camouflaged mossy mud-olive cast iron mines (blends naturally into Flanders soil!)
+    const mineBodyMat = new THREE.MeshStandardMaterial({ color: 0x494635, roughness: 0.86, metalness: 0.24 });
+    const mineHornCamoMat = new THREE.MeshStandardMaterial({ color: 0x5f5844, roughness: 0.78, metalness: 0.32 });
     const mineDangerMat = new THREE.MeshStandardMaterial({
-      color: 0xc93a2b,
-      emissive: 0x7a170e,
-      emissiveIntensity: 0.55,
-      roughness: 0.5,
+      color: 0x554e3c,
+      roughness: 0.88,
+      metalness: 0.14,
+    });
+    const mineFlagArmedMat = new THREE.MeshStandardMaterial({
+      color: 0x625744, // Weathered drab burlap marker cloth (no bright red!)
+      roughness: 0.92,
     });
     const mineSafeMat = new THREE.MeshStandardMaterial({
-      color: 0x54a862,
-      emissive: 0x265e30,
-      emissiveIntensity: 0.5,
-      roughness: 0.45,
+      color: 0x56885b,
+      emissive: 0x1d4222,
+      emissiveIntensity: 0.32,
+      roughness: 0.65,
     });
     const scorchMat = new THREE.MeshStandardMaterial({ color: 0x241d15, roughness: 0.98 });
 
@@ -913,46 +918,45 @@ export class CampaignManager {
       const mg = new THREE.Group();
       mg.position.set(mc.x, gy, mc.z);
 
-      // Heavy cast-iron mine body
+      // Heavy cast-iron mine body half-buried in mud/moss
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.14, 14), mineBodyMat);
-      disc.position.y = 0.05;
-      disc.castShadow = true;
+      disc.position.y = 0.035;
       disc.receiveShadow = true;
       mg.add(disc);
 
-      // Red live-status pressure plate
+      // Camouflaged earthy pressure plate
       const dangerPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.045, 12), mineDangerMat.clone());
-      dangerPlate.position.y = 0.125;
+      dangerPlate.position.y = 0.11;
       mg.add(dangerPlate);
 
-      // Rotating brass fuse horn assembly (physically spins & rises while holding [E] to defuse!)
+      // Rotating dull-bronze fuse horn assembly (physically spins & rises while holding [E] to defuse!)
       const hornsGroup = new THREE.Group();
-      hornsGroup.position.y = 0.14;
+      hornsGroup.position.y = 0.125;
       for (let h = 0; h < 3; h++) {
         const ang = (h * Math.PI * 2) / 3 + 0.4;
-        const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.025, 0.13, 7), brassMat);
+        const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.025, 0.13, 7), mineHornCamoMat);
         horn.position.set(Math.cos(ang) * 0.115, 0.045, Math.sin(ang) * 0.115);
         horn.rotation.z = -Math.cos(ang) * 0.28;
         horn.rotation.x = Math.sin(ang) * 0.28;
         hornsGroup.add(horn);
       }
-      const centerNut = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 6), brassMat);
+      const centerNut = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 6), mineHornCamoMat);
       centerNut.position.y = 0.02;
       hornsGroup.add(centerNut);
       mg.add(hornsGroup);
 
-      // Weathered warning marker stake beside mine
-      const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.56, 6), darkWoodMat);
-      stake.position.set(0.38, 0.24, 0.06);
+      // Subtle weathered wooden sapper stake beside mine
+      const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.42, 6), darkWoodMat);
+      stake.position.set(0.36, 0.18, 0.06);
       stake.rotation.z = -0.14;
       mg.add(stake);
 
-      const stakeFlagRed = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.02), mineDangerMat);
-      stakeFlagRed.position.set(0.49, 0.44, 0.06);
+      const stakeFlagRed = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.02), mineFlagArmedMat);
+      stakeFlagRed.position.set(0.45, 0.34, 0.06);
       mg.add(stakeFlagRed);
 
-      const stakeFlagGreen = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.02), mineSafeMat);
-      stakeFlagGreen.position.set(0.49, 0.44, 0.06);
+      const stakeFlagGreen = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 0.02), mineSafeMat);
+      stakeFlagGreen.position.set(0.45, 0.34, 0.06);
       stakeFlagGreen.visible = false;
       mg.add(stakeFlagGreen);
 

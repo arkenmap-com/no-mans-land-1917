@@ -196,6 +196,7 @@ export class HUDController {
     primaryLabel = 'RETRY [ENTER]',
     secondaryLabel = '',
     showMenu = true,
+    canWalk = true,
   }) {
     this.el.rbKicker.textContent = kicker;
     this.el.rbTitle.textContent = title;
@@ -217,7 +218,12 @@ export class HUDController {
       this.el.btnSplashMenu.classList.toggle('hidden', !showMenu);
     }
     if (this.el.rbActions) this.el.rbActions.classList.remove('hidden');
-    if (this.el.rbWalkHint) this.el.rbWalkHint.classList.remove('hidden');
+    if (this.el.rbWalkHint) {
+      this.el.rbWalkHint.textContent = canWalk
+        ? 'WALK AROUND FREELY (WASD / SPACE) • CLICK BATTLEFIELD TO LOOK • [ESC] FREE CURSOR'
+        : 'KILLED IN ACTION • PRESS [ENTER] TO RETRY OR CHOOSE AN OPTION ABOVE';
+      this.el.rbWalkHint.classList.remove('hidden');
+    }
     this.el.roundBanner.classList.add('interactive');
     this.el.roundBanner.classList.remove('hidden');
   }
@@ -619,12 +625,12 @@ export class HUDController {
     this.el.hpFill.classList.toggle('low', player.hp <= 35);
 
     // Posture & cover indicator
-    if (player.freeRoam) {
-      this.el.postureBadge.textContent = 'FREE WALK • EXPLORE BATTLEFIELD';
-      this.el.postureBadge.classList.remove('exposed');
-    } else if (!player.alive) {
+    if (!player.alive) {
       this.el.postureBadge.textContent = 'KILLED IN ACTION';
       this.el.postureBadge.classList.add('exposed');
+    } else if (player.freeRoam) {
+      this.el.postureBadge.textContent = 'FREE WALK • EXPLORE BATTLEFIELD';
+      this.el.postureBadge.classList.remove('exposed');
     } else if (isCampaign && campaignInfo) {
       if (campaignInfo.isDefusing) {
         this.el.postureBadge.textContent = 'DEFUSING MINE • HOLD STEADY';
@@ -638,8 +644,11 @@ export class HUDController {
       }
     } else if (isDday && ddayInfo) {
       const pz = player.position.z;
-      const inBunker = pz <= -26.2 && Math.abs(Math.abs(player.position.x) - 13) <= 3.7;
-      if (pz > 37.5) {
+      const inBunker = pz <= -24.5 && Math.abs(Math.abs(player.position.x) - 13) <= 3.7;
+      if (player.mountedMg) {
+        this.el.postureBadge.textContent = 'BUNKER MG-42 • [E] DISMOUNT • [C] COVER';
+        this.el.postureBadge.classList.add('exposed');
+      } else if (pz > 37.5) {
         this.el.postureBadge.textContent = ddayInfo.rampOpen ? 'HIGGINS BOAT • RAMP DOWN!' : 'HIGGINS LCVP • BRACE FOR LANDING';
         this.el.postureBadge.classList.remove('exposed');
       } else if (inBunker) {
@@ -718,7 +727,7 @@ export class HUDController {
 
     // Weapon & ammo display (or Entrenching Shovel status!)
     const spec = weapons.getSpec();
-    this.el.weaponName.textContent = weapons.getDisplayWeaponName();
+    this.el.weaponName.textContent = weapons.getDisplayWeaponName(player.mountedMg);
 
     // Heavy Machine Gun Barrel Heat Gauge
     const showHeat = spec.id === 'hmg';

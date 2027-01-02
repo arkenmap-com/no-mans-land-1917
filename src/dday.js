@@ -129,6 +129,8 @@ export class DdayManager {
     this.boats = [];
     this.smokeColumns = [];
     this.bunkerMgs = [];
+    this.mgNests = [];
+    this.mgSleeveMaterials = [];
     this.waterMesh = null;
     this.surfFoamMesh = null;
     this.flagBanner = null;
@@ -510,10 +512,10 @@ export class DdayManager {
     ];
     hedgehogSpots.forEach(([hx, hz], i) => buildCzechHedgehog(hx, hz, i * 0.72));
 
-    // Angled wooden "Rommel's Asparagus" timber ramps with teller mines lashed on top!
-    const mineBodyMat = new THREE.MeshStandardMaterial({ color: 0x363b36, roughness: 0.62, metalness: 0.62 });
-    const mineRedMat = new THREE.MeshStandardMaterial({ color: 0xb8352a, roughness: 0.6 });
-    const mineHornMat = new THREE.MeshStandardMaterial({ color: 0xc29c48, roughness: 0.35, metalness: 0.72 });
+    // Angled wooden "Rommel's Asparagus" timber ramps & camouflaged sandy beach Teller mines!
+    const mineBodyMat = new THREE.MeshStandardMaterial({ color: 0x9b8a6b, roughness: 0.88, metalness: 0.16 });
+    const mineRedMat = new THREE.MeshStandardMaterial({ color: 0x8a7a5c, roughness: 0.90, metalness: 0.10 });
+    const mineHornMat = new THREE.MeshStandardMaterial({ color: 0x76684f, roughness: 0.80, metalness: 0.26 });
 
     for (const [rx, rz] of [[-18, 27], [-7.5, 26.5], [2.4, 27.2], [11.6, 26.8], [21.5, 26.4]]) {
       const gy = getDdayHeight(rx, rz);
@@ -582,16 +584,16 @@ export class DdayManager {
       const mGroup = new THREE.Group();
       mGroup.position.set(pt.x, gy, pt.z);
 
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.12, 12), mineBodyMat);
-      disc.position.y = 0.04;
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.11, 12), mineBodyMat);
+      disc.position.y = 0.025;
       mGroup.add(disc);
-      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.045, 10), mineRedMat);
-      plate.position.y = 0.11;
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.04, 10), mineRedMat);
+      plate.position.y = 0.09;
       mGroup.add(plate);
       for (let h = 0; h < 3; h++) {
         const ang = (h * Math.PI * 2) / 3;
-        const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, 0.11, 6), mineHornMat);
-        horn.position.set(Math.cos(ang) * 0.11, 0.145, Math.sin(ang) * 0.11);
+        const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.02, 0.095, 6), mineHornMat);
+        horn.position.set(Math.cos(ang) * 0.11, 0.125, Math.sin(ang) * 0.11);
         mGroup.add(horn);
       }
       this.root.add(mGroup);
@@ -811,29 +813,222 @@ export class DdayManager {
       crate.rotation.y = 0.25;
       bg.add(crate);
 
-      // Mounted German MG-42 tucked cleanly on the left side of the bunker firing slit (keeps center sightline open!)
-      const mgGroup = new THREE.Group();
-      mgGroup.position.set(-1.35, 1.34, b.halfD - 0.42);
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.32, 8), mgMetalMat);
-      ped.position.y = -0.16;
-      mgGroup.add(ped);
-      const rec = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.11, 0.54), mgMetalMat);
-      mgGroup.add(rec);
-      const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.082, 0.68), mgMetalMat);
-      shroud.position.z = 0.56;
-      mgGroup.add(shroud);
-      const mgBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.24), darkWoodMat);
-      mgBox.position.set(-0.18, -0.10, 0.02);
-      mgGroup.add(mgBox);
-      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.022, 0.08), brassMat);
-      belt.position.set(-0.12, -0.01, 0.03);
-      belt.rotation.z = 0.42;
-      mgGroup.add(belt);
-      bg.add(mgGroup);
+      // Usable Tripod-Mounted German MG-42 centered on the bunker concrete firing apron ([E] to man!)
+      const apronTopY = 1.06;
+      const mgPivotLocalY = apronTopY + 0.36; // 1.42m above bunker floor -> clears apron & brow cleanly!
+      const mgPivotLocalZ = b.halfD - 0.34;
+
+      const mgDarkMat = new THREE.MeshStandardMaterial({
+        bumpMap: this.textures.gunmetalBump || null,
+        bumpScale: 0.008,
+        color: 0x1e2226,
+        roughness: 0.44,
+        metalness: 0.68,
+      });
+      const mgBoreMat = new THREE.MeshBasicMaterial({ color: 0x050506 });
+      const mgGripWoodMat = new THREE.MeshStandardMaterial({
+        map: this.textures.wood,
+        color: 0x4b311e,
+        roughness: 0.72,
+      });
+      const mgDrumMat = new THREE.MeshStandardMaterial({ color: 0x3b4238, roughness: 0.58, metalness: 0.38 });
+      const mgHandMat = new THREE.MeshStandardMaterial({ color: 0x3d3024, roughness: 0.85 });
+      const mgCopperMat = new THREE.MeshStandardMaterial({ color: 0xb86d3b, roughness: 0.35, metalness: 0.75 });
+      const mgJacketMat = new THREE.MeshStandardMaterial({
+        bumpMap: this.textures.gunmetalBump || null,
+        bumpScale: 0.008,
+        color: 0x2c3136,
+        roughness: 0.4,
+        metalness: 0.66,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+      });
+
+      // Fixed Lafette Steel Tripod Base bolted atop the concrete bunker apron
+      const mountBase = new THREE.Group();
+      mountBase.position.set(0, apronTopY, mgPivotLocalZ);
+      bg.add(mountBase);
+
+      const basePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.04, 12), mgDarkMat);
+      basePlate.position.y = 0.02;
+      mountBase.add(basePlate);
+
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.048, 0.34, 10), mgDarkMat);
+      pedestal.position.y = 0.19;
+      mountBase.add(pedestal);
+
+      for (const lx of [-0.26, 0.26]) {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.34, 8), mgDarkMat);
+        strut.position.set(lx * 0.55, 0.13, -0.08);
+        strut.rotation.z = lx > 0 ? 0.62 : -0.62;
+        strut.rotation.x = 0.28;
+        mountBase.add(strut);
+      }
+
+      const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.036, 0.07), mgMetalMat);
+      yoke.position.y = 0.33;
+      mountBase.add(yoke);
+
+      // Rotating MG-42 Turret (built pointing along local -Z; world rotation.y = Math.PI aims out +Z toward Omaha Beach!)
+      const turretGroup = new THREE.Group();
+      turretGroup.position.set(b.cx, b.floorY + mgPivotLocalY, b.cz + mgPivotLocalZ);
+      turretGroup.rotation.order = 'YXZ';
+      turretGroup.rotation.set(-0.14, Math.PI, 0, 'YXZ');
+      this.root.add(turretGroup);
+
+      const gunBody = new THREE.Group();
+      turretGroup.add(gunBody);
+
+      // Stamped steel MG-42 receiver & hinged top feed tray cover
+      const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.092, 0.38), mgMetalMat);
+      receiver.position.set(0, 0.02, 0.02);
+      gunBody.add(receiver);
+
+      const topCover = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.018, 0.28), mgDarkMat);
+      topCover.position.set(0, 0.072, 0.01);
+      gunBody.add(topCover);
+
+      const cockHandle = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.018, 0.024), mgDarkMat);
+      cockHandle.position.set(0.056, 0.022, 0.06);
+      gunBody.add(cockHandle);
+
+      // Iconic MG-42 square perforated ventilated steel barrel shroud (glows orange when hot!)
+      const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.072, 0.62), mgJacketMat);
+      shroud.position.set(0, 0.026, -0.46);
+      gunBody.add(shroud);
+
+      // Dark cooling ventilation slots along both sides & top of the MG-42 barrel shroud
+      for (let s = 0; s < 6; s++) {
+        const sz = -0.22 - s * 0.088;
+        for (const sx of [-0.034, 0.034]) {
+          const vent = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.028, 0.046), mgBoreMat);
+          vent.position.set(sx, 0.026, sz);
+          gunBody.add(vent);
+        }
+        const topVent = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.004, 0.042), mgBoreMat);
+        topVent.position.set(0, 0.063, sz);
+        gunBody.add(topVent);
+      }
+
+      // Inner heavy barrel + iconic MG-42 conical recoil booster flash hider & hollow bore
+      const booster = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.017, 0.11, 12), mgDarkMat);
+      booster.rotation.x = Math.PI / 2;
+      booster.position.set(0, 0.026, -0.82);
+      gunBody.add(booster);
+
+      const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.02, 8), mgBoreMat);
+      bore.rotation.x = Math.PI / 2;
+      bore.position.set(0, 0.026, -0.872);
+      gunBody.add(bore);
+
+      // Low front blade reference nub (non-ADS mounted MG)
+      const frontPost = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.016, 0.012), mgDarkMat);
+      frontPost.position.set(0, 0.072, -0.74);
+      gunBody.add(frontPost);
+
+      // Rear MG-42 pistol grip & turned walnut buttstock / twin Lafette grips
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.082, 0.24), mgGripWoodMat);
+      stock.position.set(0, 0.005, 0.31);
+      gunBody.add(stock);
+
+      const gripBridge = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.022, 0.026), mgDarkMat);
+      gripBridge.position.set(0, 0.01, 0.22);
+      gunBody.add(gripBridge);
+      for (const gx of [-0.048, 0.048]) {
+        const gHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.012, 0.09, 8), mgGripWoodMat);
+        gHandle.position.set(gx, -0.02, 0.23);
+        gunBody.add(gHandle);
+      }
+
+      // Side-mounted 50-rd Gurttrommel drum / ammo box + draped 7.92mm brass belt
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.105, 14), mgDrumMat);
+      drum.rotation.x = Math.PI / 2;
+      drum.position.set(-0.14, -0.025, 0.01);
+      gunBody.add(drum);
+
+      const beltGroup = new THREE.Group();
+      beltGroup.position.set(-0.085, 0.032, 0.01);
+      for (let c = 0; c < 6; c++) {
+        const t = c / 5;
+        const bx = 0.04 - t * 0.095;
+        const by = 0.012 - t * t * 0.048;
+        const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.0054, 0.006, 0.052, 7), brassMat);
+        shell.rotation.x = Math.PI / 2;
+        shell.position.set(bx, by, 0.01);
+        beltGroup.add(shell);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0054, 0.024, 7), mgCopperMat);
+        tip.rotation.x = -Math.PI / 2;
+        tip.position.set(bx, by, -0.028);
+        beltGroup.add(tip);
+      }
+      gunBody.add(beltGroup);
+
+      // Gunner gloved hands & faction wool sleeves (visible ONLY while player mans this bunker MG-42!)
+      const handsGroup = new THREE.Group();
+      handsGroup.visible = false;
+      const sleeveMat = new THREE.MeshStandardMaterial({
+        bumpMap: this.textures.woolBump || null,
+        bumpScale: 0.016,
+        color: 0x5c645b,
+        roughness: 0.92,
+      });
+      this.mgSleeveMaterials.push(sleeveMat);
+      for (const sx of [-0.05, 0.05]) {
+        const s = sx < 0 ? -1 : 1;
+        const palm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.068, 8), mgHandMat);
+        palm.position.set(sx * 1.15, -0.015, 0.24);
+        handsGroup.add(palm);
+
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.28, 8), sleeveMat);
+        arm.position.set(sx * 2.3, -0.068, 0.38);
+        arm.rotation.set(Math.PI / 2 + 0.26, 0, -s * 0.24);
+        handsGroup.add(arm);
+      }
+      gunBody.add(handsGroup);
+
+      const muzzleAnchor = new THREE.Object3D();
+      muzzleAnchor.position.set(0, 0.026, -0.92);
+      gunBody.add(muzzleAnchor);
+
+      const ejectAnchor = new THREE.Object3D();
+      ejectAnchor.position.set(0.066, 0.018, 0.01);
+      gunBody.add(ejectAnchor);
+
+      const steamAnchor = new THREE.Object3D();
+      steamAnchor.position.set(0, 0.075, -0.44);
+      gunBody.add(steamAnchor);
+
+      this.mgNests.push({
+        id: `dday_mg_${b.id}`,
+        x: b.cx,
+        forPlayer: true,
+        isMg42: true,
+        displayName: 'MG-42 7.92mm (Bunker)',
+        label: `${b.name.toUpperCase()} MG-42`,
+        baseYaw: Math.PI,
+        yawLimit: 1.02,
+        minPitch: -0.52,
+        maxPitch: 0.28,
+        defaultPitch: -0.14,
+        eyeOffset: new THREE.Vector3(0, 0.175, 0.56),
+        pivotPos: new THREE.Vector3(b.cx, b.floorY + mgPivotLocalY, b.cz + mgPivotLocalZ),
+        standPos: new THREE.Vector3(b.cx, b.floorY, b.cz + b.halfD - 1.15),
+        dismountPos: new THREE.Vector3(b.cx, b.floorY, b.cz + b.halfD - 1.75),
+        coverPos: new THREE.Vector3(b.cx, b.floorY, b.cz + b.halfD - 1.65),
+        turretGroup,
+        gunBody,
+        jacketMat: mgJacketMat,
+        ammoBox: drum,
+        beltGroup,
+        handsGroup,
+        muzzleAnchor,
+        ejectAnchor,
+        steamAnchor,
+      });
 
       this.bunkerMgs.push({
         bunker: b,
-        muzzleWorld: new THREE.Vector3(b.cx, b.floorY + 1.56, b.cz + b.halfD + 0.45),
+        muzzleWorld: new THREE.Vector3(b.cx, b.floorY + mgPivotLocalY + 0.02, b.cz + b.halfD + 0.56),
       });
 
       // Sandbag flank wall next to bunker
@@ -935,6 +1130,17 @@ export class DdayManager {
       }
     }
 
+    // Reset usable bunker MG-42 turrets & match gunner sleeve fabric to player's faction!
+    for (const mat of this.mgSleeveMaterials) {
+      mat.color.setHex(faction ? faction.sleeveColor : 0x5c645b);
+    }
+    for (const nest of this.mgNests) {
+      nest.handsGroup.visible = false;
+      nest.turretGroup.rotation.set(nest.defaultPitch, nest.baseYaw, 0, 'YXZ');
+      nest.gunBody.position.set(0, 0, 0);
+      nest.jacketMat.emissiveIntensity = 0;
+    }
+
     // Reset command flagpole color
     this.flagMat.color.setHex(0x8a2622);
     this.flagBanner.position.y = 6.2 + 4.45;
@@ -945,8 +1151,8 @@ export class DdayManager {
       this._spawnAlliedLandingSquad();
       this._spawnGermanBeachGarrison();
     } else {
-      // German Defender Role: Spawn right up behind the WN-62 East Concrete Bunker firing slit overlooking Omaha Beach!
-      this.spawnPos.set(13.3, 6.2, -27.55);
+      // German Defender Role: Spawn directly behind the usable WN-62 East Bunker MG-42 overlooking Omaha Beach!
+      this.spawnPos.set(13.0, 6.2, -26.65);
       this._spawnGermanDefenderTeam();
       this._spawnAlliedWaveAttackers();
     }
@@ -1105,6 +1311,26 @@ export class DdayManager {
 
   getAllSoldiers() {
     return [...this.allies, ...this.enemies];
+  }
+
+  getNearbyMgNest(playerPos, maxDist = 2.65) {
+    if (!this.active) return null;
+    let best = null;
+    let bestD = maxDist;
+    for (const nest of this.mgNests) {
+      if (!nest.forPlayer) continue;
+      if (Math.abs(playerPos.y - nest.standPos.y) > 1.35) continue;
+      const d = Math.hypot(playerPos.x - nest.standPos.x, playerPos.z - nest.standPos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = nest;
+      }
+    }
+    return best;
+  }
+
+  getMgNestById(id) {
+    return this.mgNests.find((n) => n.id === id) || null;
   }
 
   // Bangalore Torpedo Seawall Wire Breach ([E] or Frag Grenade blast!)
